@@ -23,7 +23,7 @@ export class RollbackValidationError extends Error {
  * Compute the maximum absolute price change percent across a set of
  * inverted diffs. Returns undefined if no valid numeric pairs exist.
  */
-function maxPriceChangePercent(
+export function maxPriceChangePercent(
   diffs: OperationDiff[]
 ): number | undefined {
   let max: number | undefined;

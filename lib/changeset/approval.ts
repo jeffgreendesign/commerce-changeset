@@ -40,11 +40,11 @@ export type ApprovalResult =
 const ALLOWED_CHARS = /[^a-zA-Z0-9\s+\-_.,:#]/g;
 const MAX_BINDING_LENGTH = 64;
 
-function sanitizeBindingMessage(msg: string): string {
+export function sanitizeBindingMessage(msg: string): string {
   return msg.replace(ALLOWED_CHARS, "").slice(0, MAX_BINDING_LENGTH).trim();
 }
 
-function buildBindingMessage(changeSet: ChangeSet): string {
+export function buildBindingMessage(changeSet: ChangeSet): string {
   const writerOps = changeSet.operations.filter(
     (op) => op.agent === "writer"
   );

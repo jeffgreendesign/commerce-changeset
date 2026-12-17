@@ -16,7 +16,8 @@ export function parsePrice(value: unknown): number | null {
   // Strip currency symbols, thousands separators, and whitespace.
   const cleaned = value.replace(/[^0-9.-]/g, "");
   if (!/^-?(\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
-  return Number(cleaned);
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 export interface PriceChange {

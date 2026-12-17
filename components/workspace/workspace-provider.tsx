@@ -52,10 +52,11 @@ const INVENTORY_LABELS: Record<string, string> = {
 export function inventoryLabel(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return value;
-  const label = INVENTORY_LABELS[trimmed];
-  if (label) return label;
+  if (Object.hasOwn(INVENTORY_LABELS, trimmed)) {
+    return INVENTORY_LABELS[trimmed];
+  }
   const num = Number(trimmed);
-  if (!Number.isNaN(num)) return `${num.toLocaleString()} units`;
+  if (Number.isFinite(num)) return `${num.toLocaleString()} units`;
   return value;
 }
 
@@ -193,7 +194,7 @@ export function useWorkspace() {
 
 // ── Extract products from tool results ──────────────────────────────
 
-function parseProductsFromToolResults(
+export function parseProductsFromToolResults(
   toolResults: Array<{ toolName: string; result: unknown }>,
 ): Product[] {
   const productResult = toolResults.find((tr) => tr.toolName === "get_products");
@@ -237,7 +238,7 @@ function parseProductsFromToolResults(
 /** Default column order when header heuristics fail to match. */
 const FALLBACK_COLUMN_ORDER = ["name", "sku", "price", "inventory", "promo", "category"];
 
-function parseProductsFromMarkdown(text: string): Product[] {
+export function parseProductsFromMarkdown(text: string): Product[] {
   const products: Product[] = [];
   const lines = text.split("\n");
 
@@ -395,7 +396,7 @@ function productsToRecords(products: Product[]): Record<string, string>[] {
 }
 
 /** HTTP success also covers denied or expired approvals without writes. */
-function successfulWrites(cs: ChangeSet): Operation[] | null {
+export function successfulWrites(cs: ChangeSet): Operation[] | null {
   if (cs.status !== "completed" && cs.status !== "partial_failure") return null;
   const results = ExecutionResultsSchema.safeParse(cs.execution?.results);
   if (!results.success) return null;
@@ -408,7 +409,7 @@ function successfulWrites(cs: ChangeSet): Operation[] | null {
 
 // ── Apply diffs to products after execution ────────────────────────
 
-function applyDiffsToProducts(
+export function applyDiffsToProducts(
   products: Product[],
   operations: Operation[],
 ): Product[] {
