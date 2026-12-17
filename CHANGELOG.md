@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Derive policy inputs from the agent and number of bulk price diffs, and use the absolute price change for escalation.
 - Require fresh approval for every live changeset with writer operations, regardless of the submitted risk summary. Skip the writer for read-only changesets.
 - Bind each CIBA approval to its own user and message so overlapping requests cannot overwrite them.
 - Skip `auth0.middleware()` in `proxy.ts` when `AUTH0_DOMAIN` is unset. Since `@auth0/nextjs-auth0` 4.35, a client with no domain runs in "resolver mode" and the middleware throws `DomainResolutionError` on every request. Through 4.16 it passed non-auth requests through. Without the guard, a deployment with no Auth0 env (local setup from `.env.example`, which has no Auth0 variables) returned 500 for every proxied route, including the demo's `/api/reader` call ("Failed to load products (500)"). Configured deployments are unaffected. Pages and routes that call `auth0.getSession()` still return 500 when Auth0 is unconfigured, where 4.16 returned the page, redirected, or 401'd. That needs a follow-up across 12 call sites.

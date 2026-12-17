@@ -108,9 +108,9 @@ function generateRollback(op: ParsedOperation): RollbackInstruction {
 
 // ── Risk summary computation ────────────────────────────────────────
 
-function computeRiskSummary(operations: Operation[]): RiskSummary {
+export function computeRiskSummary(operations: readonly Operation[]): RiskSummary {
   const operationsByTier: Record<number, number> = {};
-  let maxTier: number = RiskTier.READ;
+  let maxTier: RiskTier = RiskTier.READ;
   let autonomousOps = 0;
   let approvalRequiredOps = 0;
 
@@ -127,7 +127,7 @@ function computeRiskSummary(operations: Operation[]): RiskSummary {
   }
 
   return {
-    maxTier: maxTier as RiskTier,
+    maxTier,
     operationsByTier,
     requiresCIBA: maxTier >= RiskTier.WRITE,
     autonomousOps,
@@ -136,6 +136,14 @@ function computeRiskSummary(operations: Operation[]): RiskSummary {
 }
 
 // ── Builder ─────────────────────────────────────────────────────────
+
+// Policy must describe the agent that will actually run. Model-supplied
+// operationType and affectedRecords are hints, not execution authority.
+const operationTypeByAgent = {
+  reader: "read",
+  writer: "write",
+  notifier: "notify",
+} satisfies Record<Operation["agent"], PolicyFact["operationType"]>;
 
 /**
  * Build a complete ChangeSet from parsed operations.
@@ -165,9 +173,11 @@ export async function buildChangeSet(
   const operations: Operation[] = await Promise.all(
     actionable.map(async (parsed) => {
       const fact: PolicyFact = {
-        operationType: parsed.operationType,
-        affectedRecords: parsed.affectedRecords ?? 1,
-        priceChangePercent: parsed.priceChangePercent,
+        operationType: operationTypeByAgent[parsed.agent],
+        affectedRecords: parsed.action === "bulk_price_change" ? parsed.diff.length : 1,
+        priceChangePercent: parsed.priceChangePercent === undefined
+          ? undefined
+          : Math.abs(parsed.priceChangePercent),
         // Pass voice context signals into policy evaluation
         userStressLevel: input.voiceContext?.voiceMetrics.stressLevel,
         sessionDurationMinutes: input.sessionDurationMinutes,
