@@ -13,7 +13,7 @@ import { CLASSIFIER_MODEL } from "@/lib/agents/models";
 import { DEMO_SCENARIOS, type DemoScenario } from "./scenarios";
 
 /** Try keyword matching first (instant, free). */
-function keywordMatch(prompt: string): DemoScenario | null {
+export function keywordMatch(prompt: string): DemoScenario | null {
   const lower = prompt.toLowerCase();
   for (const scenario of DEMO_SCENARIOS) {
     const matched = scenario.keywords.some((kw) => lower.includes(kw));

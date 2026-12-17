@@ -188,7 +188,7 @@ export function useWorkspace() {
 
 // ── Extract products from tool results ──────────────────────────────
 
-function parseProductsFromToolResults(
+export function parseProductsFromToolResults(
   toolResults: Array<{ toolName: string; result: unknown }>,
 ): Product[] {
   const productResult = toolResults.find((tr) => tr.toolName === "get_products");
@@ -232,7 +232,7 @@ function parseProductsFromToolResults(
 /** Default column order when header heuristics fail to match. */
 const FALLBACK_COLUMN_ORDER = ["name", "sku", "price", "inventory", "promo", "category"];
 
-function parseProductsFromMarkdown(text: string): Product[] {
+export function parseProductsFromMarkdown(text: string): Product[] {
   const products: Product[] = [];
   const lines = text.split("\n");
 
@@ -395,7 +395,7 @@ function productsToRecords(products: Product[]): Record<string, string>[] {
  * as a best-effort fallback. When results exist but none succeeded,
  * returns an empty array.
  */
-function filterSuccessfulOps(
+export function filterSuccessfulOps(
   operations: Operation[],
   results: Array<{ status: string; operationId: string }> | undefined | null,
 ): Operation[] {
@@ -408,7 +408,7 @@ function filterSuccessfulOps(
 
 // ── Apply diffs to products after execution ────────────────────────
 
-function applyDiffsToProducts(
+export function applyDiffsToProducts(
   products: Product[],
   operations: Operation[],
 ): Product[] {

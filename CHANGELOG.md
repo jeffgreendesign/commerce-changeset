@@ -40,6 +40,7 @@ All notable changes to this project will be documented in this file.
 - Add property-based regression tests for policy engine, changeset builder, CIBA binding message, rollback builder, and executor verification (`117761c`, `56d0e22`, `5ae7038`, `1e5fe4e`, `e350a54`, `e5aa279`, `6cb11e8`)
 - Add property-based regression tests for writer validation/formula-injection escaping and notifier HTML/MIME sanitization (`7d3b8a3`, `533b196`, `4e64e02`, `a980f1f`, `bafc369`)
 - Add property-based regression tests for proactive insights and repetition detector (`e350a54`, `ed90940`, `2e66968`, `9050c8c`, `0f4e709`, `b84c30c`)
+- Add property-based regression tests for workspace parsers/diff application, chat/timeline persistence, delegation status, and demo classifier (`18ad315`, `533b196`, `16a0057`, `49f5582`, `d97a6c6`, `a74df16`, `85dbd3e`, `581470b`, `09fddd1`, `28f4e4d`, `c917392`, `88b9a79`, `1a5f4b7`, `5f75031`, `25ef6cb`, `6cb11e8`, `2d81735`, `566f40b`)
 
 ### Content
 
