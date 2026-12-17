@@ -10,10 +10,8 @@
 
 import type {
   GeminiLiveConfig,
-  GeminiLiveEvent,
   VoiceMetrics,
   EmotionalState,
-  SpeechPace,
 } from "./types";
 import { ACTIVE_VIEWS } from "@/lib/navigation-types";
 
@@ -104,13 +102,6 @@ For CIBA approval gates:
 - "Your changeset has 3 operations requiring approval. I've sent a push notification to your phone."
 - "Say 'approve' to confirm by voice, or use your Guardian app."`;
 
-const SIDECAR_SYSTEM_INSTRUCTION = `You are a silent voice affect monitor. Analyze the user's speech patterns for:
-- Stress indicators (pitch elevation, speech rate changes, hesitation)
-- Emotional state (calm, stressed, rushed, uncertain)
-- Speech pace (fast, normal, slow)
-Do not generate spoken responses. Only provide text-based affect analysis.
-When you detect a change in emotional state, describe it briefly (e.g. "stressed: elevated pitch, faster pace").`;
-
 const DEFAULT_CONFIG: GeminiLiveConfig = {
   model: PRIMARY_MODEL,
   enableAffectiveDialog: true,
@@ -144,30 +135,6 @@ export function buildPrimarySDKConfig(
     tools: buildToolDeclarations(),
     inputAudioTranscription: {},
     outputAudioTranscription: {},
-  };
-}
-
-/**
- * Build the SDK config for the sidecar (2.5 Native Audio) connection.
- *
- * Silent listener — TEXT output only, no tools, affective dialog enabled.
- */
-export function buildSidecarSDKConfig(): Record<string, unknown> {
-  return {
-    responseModalities: ["TEXT"],
-    systemInstruction: {
-      parts: [{ text: SIDECAR_SYSTEM_INSTRUCTION }],
-    },
-    realtimeInputConfig: {
-      automaticActivityDetection: {
-        disabled: false,
-      },
-    },
-    inputAudioTranscription: {},
-    enableAffectiveDialog: true,
-    proactivity: {
-      proactiveAudio: true,
-    },
   };
 }
 
@@ -251,7 +218,7 @@ export function buildSetupMessage(
  *
  * These map to the existing orchestrator/reader/writer/notifier pipeline.
  */
-export function buildToolDeclarations(): Record<string, unknown>[] {
+function buildToolDeclarations(): Record<string, unknown>[] {
   return [
     {
       functionDeclarations: [
@@ -381,62 +348,4 @@ export function classifyEmotionalState(
   if (metrics.stressLevel > 0.3 && metrics.pitchVariance > 0.6)
     return "uncertain";
   return "calm";
-}
-
-/**
- * Compute aggregate voice metrics from a session's metric samples.
- */
-export function aggregateMetrics(samples: VoiceMetrics[]): VoiceMetrics {
-  if (samples.length === 0) {
-    return {
-      tone: "neutral",
-      pace: "normal",
-      pitchVariance: 0,
-      stressLevel: 0,
-      confidence: 0,
-    };
-  }
-
-  const avgStress =
-    samples.reduce((sum, s) => sum + s.stressLevel, 0) / samples.length;
-  const avgPitchVariance =
-    samples.reduce((sum, s) => sum + s.pitchVariance, 0) / samples.length;
-  const avgConfidence =
-    samples.reduce((sum, s) => sum + s.confidence, 0) / samples.length;
-
-  // Determine dominant pace
-  const paceCounts: Record<SpeechPace, number> = {
-    fast: 0,
-    normal: 0,
-    slow: 0,
-  };
-  for (const s of samples) {
-    paceCounts[s.pace]++;
-  }
-  const dominantPace = (
-    Object.entries(paceCounts) as [SpeechPace, number][]
-  ).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-
-  return {
-    tone: avgStress > 0.5 ? "tense" : "neutral",
-    pace: dominantPace,
-    pitchVariance: avgPitchVariance,
-    stressLevel: avgStress,
-    confidence: avgConfidence,
-  };
-}
-
-/**
- * Parse a Gemini Live affective signal event into VoiceMetrics.
- */
-export function parseAffectiveEvent(
-  event: Extract<GeminiLiveEvent, { type: "affective" }>
-): VoiceMetrics {
-  return {
-    tone: event.tone,
-    pace: event.pace,
-    pitchVariance: 0.5, // Gemini doesn't expose raw pitch variance; use moderate default
-    stressLevel: event.stressLevel,
-    confidence: 0.8,
-  };
 }

@@ -14,11 +14,7 @@ import { GoogleGenAI } from "@google/genai";
 import type { Session, LiveServerMessage } from "@google/genai";
 import { z } from "zod/v4";
 import { DEMO_HEADER_NAME } from "@/lib/demo/config";
-import {
-  buildPrimarySDKConfig,
-  buildSidecarSDKConfig,
-  classifyEmotionalState,
-} from "@/lib/voice/gemini-live";
+import { buildPrimarySDKConfig } from "@/lib/voice/gemini-live";
 import type {
   GeminiLiveConnectionState,
   ToolCallHandler,
@@ -94,6 +90,13 @@ const DEFAULT_METRICS: VoiceMetrics = {
   confidence: 0,
 };
 
+const DISABLED_SIDECAR_STATUS: SidecarStatus = {
+  connected: false,
+  receiving: false,
+};
+
+const EMPTY_TRANSITIONS: EmotionalStateTransition[] = [];
+
 /** Decode base64 string → Int16 → Float32 for AudioBuffer playback. */
 function decodeBase64PCMToFloat32(base64: string): Float32Array<ArrayBuffer> {
   const binary = atob(base64);
@@ -132,32 +135,19 @@ export function useGeminiLive(
   // ── State ────────────────────────────────────────────────────────
   const [connectionState, setConnectionState] =
     useState<GeminiLiveConnectionState>("disconnected");
-  const [sidecarStatus, setSidecarStatus] = useState<SidecarStatus>({
-    connected: false,
-    receiving: false,
-  });
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [inputLevel, setInputLevel] = useState(0);
-  const [emotionalState, setEmotionalState] = useState<EmotionalState>("calm");
-  const [stressLevel, setStressLevel] = useState(0);
-  const [voiceMetrics, setVoiceMetrics] =
-    useState<VoiceMetrics>(DEFAULT_METRICS);
   const [error, setError] = useState<string | null>(null);
 
   // Session analytics accumulators
-  const [emotionalStateTransitions, setEmotionalStateTransitions] = useState<
-    EmotionalStateTransition[]
-  >([]);
   const [toolCallOutcomes, setToolCallOutcomes] = useState<ToolCallOutcome[]>(
     []
   );
-  const [peakStressLevel, setPeakStressLevel] = useState(0);
   const [volume, setVolumeState] = useState(1.0);
 
   // ── Refs (not in render cycle) ───────────────────────────────────
   const primarySessionRef = useRef<Session | null>(null);
-  const sidecarSessionRef = useRef<Session | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const playbackContextRef = useRef<AudioContext | null>(null);
@@ -168,7 +158,6 @@ export function useGeminiLive(
   const volumeRef = useRef(1.0);
   const disconnectingRef = useRef(false);
   const primaryReadyRef = useRef(false);
-  const sidecarReadyRef = useRef(false);
 
   // Stable callback refs to avoid stale closures
   const onToolCallRef = useRef(onToolCall);
@@ -372,69 +361,6 @@ export function useGeminiLive(
     [scheduleAudioChunk, stopPlayback]
   );
 
-  // ── Sidecar message handler ──────────────────────────────────────
-
-  const handleSidecarMessage = useCallback((message: LiveServerMessage) => {
-    try {
-    if (message.setupComplete) {
-      console.log("[gemini-live] Sidecar setup complete — ready for audio");
-      sidecarReadyRef.current = true;
-      return;
-    }
-
-    // Parse text responses for affect signals
-    const text = message.text;
-    if (text) {
-      setSidecarStatus((prev) => ({ ...prev, receiving: true }));
-
-      // Parse stress level from sidecar's text output
-      const stressMatch = text.match(
-        /stress(?:ed)?|elevated|tense|anxious|urgent/i
-      );
-      const calmMatch = text.match(/calm|relaxed|steady|neutral/i);
-      const rushedMatch = text.match(/rush|fast|hurr|rapid/i);
-      const uncertainMatch = text.match(
-        /uncertain|hesitant|unsure|wavering/i
-      );
-
-      let newStress = 0.2; // default calm
-      let newPace: "fast" | "normal" | "slow" = "normal";
-
-      if (stressMatch) newStress = 0.75;
-      else if (rushedMatch) {
-        newStress = 0.5;
-        newPace = "fast";
-      } else if (uncertainMatch) newStress = 0.4;
-      else if (calmMatch) newStress = 0.1;
-
-      const metrics: VoiceMetrics = {
-        tone: newStress > 0.5 ? "tense" : "neutral",
-        pace: newPace,
-        pitchVariance: newStress > 0.3 ? 0.6 : 0.3,
-        stressLevel: newStress,
-        confidence: 0.7,
-      };
-
-      const newEmotionalState = classifyEmotionalState(metrics);
-
-      setVoiceMetrics(metrics);
-      setStressLevel(newStress);
-      setEmotionalState((prev) => {
-        if (prev !== newEmotionalState) {
-          setEmotionalStateTransitions((transitions) => [
-            ...transitions,
-            { time: new Date().toISOString(), state: newEmotionalState },
-          ]);
-        }
-        return newEmotionalState;
-      });
-      setPeakStressLevel((prev) => Math.max(prev, newStress));
-    }
-    } catch (err) {
-      console.error("[gemini-live] Error in sidecar message handler:", err);
-    }
-  }, []);
-
   // ── Connect ──────────────────────────────────────────────────────
 
   const connect = useCallback(async () => {
@@ -528,47 +454,7 @@ export function useGeminiLive(
       primaryReadyRef.current = true;
       console.log("[gemini-live] Primary setup complete — ready for audio");
 
-      // 5. Sidecar disabled while isolating a primary-session 1007 disconnect.
-      // Voice runs single-model until this is restored. Re-enabling means
-      // uncommenting the block below AND flipping SIDECAR_ENABLED in
-      // lib/voice/gemini-live.ts, which is what makes the token endpoint mint
-      // the sidecar credential these lines need.
-      // TODO: Re-enable once the primary voice connection is stable.
-      // try {
-      //   const sidecarAI = new GoogleGenAI({
-      //     apiKey: tokens.sidecarToken,
-      //     httpOptions: { apiVersion: "v1alpha" },
-      //   });
-      //   const sidecarSession = await sidecarAI.live.connect({
-      //     model: tokens.sidecarModel,
-      //     config: buildSidecarSDKConfig(),
-      //     callbacks: {
-      //       onopen: () => {
-      //         console.log("[gemini-live] Sidecar connected");
-      //         setSidecarStatus({ connected: true, receiving: false });
-      //       },
-      //       onmessage: handleSidecarMessage,
-      //       onerror: (e: ErrorEvent) => {
-      //         console.warn("[gemini-live] Sidecar error:", e.message);
-      //         setSidecarStatus({ connected: false, receiving: false });
-      //       },
-      //       onclose: (e: CloseEvent) => {
-      //         console.log("[gemini-live] Sidecar closed — code:", e.code, "reason:", e.reason);
-      //         sidecarReadyRef.current = false;
-      //         setSidecarStatus({ connected: false, receiving: false });
-      //       },
-      //     },
-      //   });
-      //   sidecarSessionRef.current = sidecarSession;
-      //   sidecarReadyRef.current = true;
-      //   console.log("[gemini-live] Sidecar setup complete — ready for audio");
-      // } catch (sidecarErr) {
-      //   console.warn("[gemini-live] Sidecar failed to connect:", sidecarErr);
-      //   setSidecarStatus({ connected: false, receiving: false });
-      // }
-      console.log("[gemini-live] Sidecar disabled — running primary session only");
-
-      // 6. Wire audio worklet → both sessions
+      // 5. Wire audio worklet → primary session
       let chunkCount = 0;
       workletNode.port.onmessage = (event: MessageEvent) => {
         const { event: eventType, data } = event.data as {
@@ -607,13 +493,6 @@ export function useGeminiLive(
               console.warn("[gemini-live] Skipping audio: primary not ready");
             }
           }
-          if (sidecarReadyRef.current && sidecarSessionRef.current) {
-            try {
-              sidecarSessionRef.current.sendRealtimeInput({ audio: audioData });
-            } catch {
-              // WebSocket may have closed — ignore
-            }
-          }
         }
       };
 
@@ -629,9 +508,7 @@ export function useGeminiLive(
 
       console.log(
         "[gemini-live] Voice session fully initialized — primary:",
-        !!primarySessionRef.current,
-        "sidecar:",
-        !!sidecarSessionRef.current
+        !!primarySessionRef.current
       );
     } catch (err) {
       const message =
@@ -652,21 +529,14 @@ export function useGeminiLive(
   const disconnect = useCallback(() => {
     disconnectingRef.current = true;
     primaryReadyRef.current = false;
-    sidecarReadyRef.current = false;
 
-    // Close sessions
+    // Close session
     try {
       primarySessionRef.current?.close();
     } catch {
       /* already closed */
     }
-    try {
-      sidecarSessionRef.current?.close();
-    } catch {
-      /* already closed */
-    }
     primarySessionRef.current = null;
-    sidecarSessionRef.current = null;
 
     // Stop mic
     mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -687,13 +557,9 @@ export function useGeminiLive(
 
     // Reset state
     setConnectionState("disconnected");
-    setSidecarStatus({ connected: false, receiving: false });
     setIsCapturing(false);
     setIsSpeaking(false);
     setInputLevel(0);
-    setEmotionalState("calm");
-    setStressLevel(0);
-    setVoiceMetrics(DEFAULT_METRICS);
     setError(null);
 
     disconnectingRef.current = false;
@@ -717,11 +583,6 @@ export function useGeminiLive(
       } catch {
         /* noop */
       }
-      try {
-        sidecarSessionRef.current?.close();
-      } catch {
-        /* noop */
-      }
       mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
       audioContextRef.current?.close().catch(() => {});
       playbackContextRef.current?.close().catch(() => {});
@@ -730,16 +591,16 @@ export function useGeminiLive(
 
   return {
     connectionState,
-    sidecarStatus,
+    sidecarStatus: DISABLED_SIDECAR_STATUS,
     isCapturing,
     isSpeaking,
     inputLevel,
-    emotionalState,
-    stressLevel,
-    voiceMetrics,
-    emotionalStateTransitions,
+    emotionalState: "calm",
+    stressLevel: 0,
+    voiceMetrics: DEFAULT_METRICS,
+    emotionalStateTransitions: EMPTY_TRANSITIONS,
     toolCallOutcomes,
-    peakStressLevel,
+    peakStressLevel: 0,
     volume,
     setVolume: handleSetVolume,
     connect,

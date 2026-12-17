@@ -87,7 +87,7 @@ export async function readUserSessionsFromSheet(
 /**
  * Read all voice session logs from Google Sheets (all users).
  */
-export async function readAllSessionsFromSheet(
+async function readAllSessionsFromSheet(
   accessToken: string
 ): Promise<ExtendedVoiceSessionLog[]> {
   const sheetId = getSheetId();

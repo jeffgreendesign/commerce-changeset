@@ -88,7 +88,7 @@ export interface ConfirmationRow {
 // ── Proactive insights ───────────────────────────────────────────────
 
 /** Severity level for proactive issues. */
-export type IssueSeverity = "info" | "warning" | "error";
+type IssueSeverity = "info" | "warning" | "error";
 
 /** A proactive issue detected by analyzing reader data against business rules. */
 export interface ProactiveIssue {
@@ -105,10 +105,6 @@ export interface ProactiveIssue {
     suggestedValue: string | number;
   };
 }
-
-// ── Re-export ExecutorCallbacks from changeset layer ─────────────────
-
-export type { ExecutorCallbacks } from "@/lib/changeset/types";
 
 // ── Gemini Live API configuration ────────────────────────────────────
 
@@ -127,15 +123,6 @@ export interface GeminiLiveConfig {
   /** System instruction for the Gemini Live session. */
   systemInstruction: string;
 }
-
-/** Events emitted by the Gemini Live WebSocket connection. */
-export type GeminiLiveEvent =
-  | { type: "transcript"; text: string; isFinal: boolean }
-  | { type: "audio"; data: ArrayBuffer }
-  | { type: "affective"; stressLevel: number; tone: string; pace: SpeechPace }
-  | { type: "tool_call"; name: string; args: Record<string, unknown> }
-  | { type: "generation_complete" }
-  | { type: "error"; message: string };
 
 // ── Dual-model connection types ─────────────────────────────────────
 

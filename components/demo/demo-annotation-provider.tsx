@@ -28,7 +28,6 @@ interface DemoAnnotationContextValue {
   phase: Phase;
   setPhase: (p: Phase) => void;
   annotations: AnnotationDef[];
-  activeAnnotations: AnnotationDef[];
 }
 
 // ── Annotation definitions ──────────────────────────────────────────
@@ -121,13 +120,6 @@ export function DemoAnnotationProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const activeAnnotations = enabled
-    ? ANNOTATIONS.filter((a) => {
-        const phases = Array.isArray(a.phase) ? a.phase : [a.phase];
-        return phases.includes(phase);
-      })
-    : [];
-
   return (
     <DemoAnnotationContext.Provider
       value={{
@@ -136,7 +128,6 @@ export function DemoAnnotationProvider({ children }: { children: ReactNode }) {
         phase,
         setPhase,
         annotations: ANNOTATIONS,
-        activeAnnotations,
       }}
     >
       {children}

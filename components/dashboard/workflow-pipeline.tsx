@@ -11,7 +11,7 @@ import {
 
 // ── Pipeline step definitions ────────────────────────────────────────
 
-export type PipelineStepId =
+type PipelineStepId =
   | "gather"
   | "analyze"
   | "draft"
@@ -20,9 +20,9 @@ export type PipelineStepId =
   | "verify"
   | "done";
 
-export type StepStatus = "pending" | "active" | "completed" | "failed";
+type StepStatus = "pending" | "active" | "completed" | "failed";
 
-export interface PipelineStep {
+interface PipelineStep {
   id: PipelineStepId;
   label: string;
   status: StepStatus;
@@ -50,7 +50,7 @@ type ChatPhase =
   | "denied"
   | "error";
 
-export function buildPipelineSteps(
+function buildPipelineSteps(
   phase: ChatPhase,
   requiresCIBA: boolean,
 ): PipelineStep[] {

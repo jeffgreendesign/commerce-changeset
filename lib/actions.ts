@@ -29,7 +29,7 @@ export type ActionCategory =
   | "campaigns"
   | "catalog";
 
-export interface WorkflowStep {
+interface WorkflowStep {
   label: string;
   agent: "reader" | "writer";
 }

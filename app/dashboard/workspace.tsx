@@ -14,7 +14,7 @@ import { useLayout } from "@/components/dashboard/layout-shell";
 import { useVoice, type ViewToolHandler } from "@/components/dashboard/voice-provider";
 
 export function Workspace() {
-  const { activeView, isDemo } = useLayout();
+  const { activeView } = useLayout();
   const {
     draftChangeset,
     phase,
@@ -149,8 +149,8 @@ export function Workspace() {
             voiceConnecting={voice.voiceConnecting}
             onVoiceActivate={voice.handleVoiceActivate}
             onVoiceDeactivate={voice.handleVoiceDeactivate}
-            emotionalState={isDemo ? voice.demoEmotionalState : voice.emotionalState}
-            stressLevel={isDemo ? voice.demoStressLevel : voice.stressLevel}
+            emotionalState={voice.emotionalState}
+            stressLevel={voice.stressLevel}
             inputLevel={voice.inputLevel}
             connectionState={voice.connectionState}
             isSpeaking={voice.isSpeaking}

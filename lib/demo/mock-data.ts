@@ -1,28 +1,10 @@
 /**
- * Mock data for the demo mode — products, launches, and session.
+ * Mock product catalog for demo mode.
  *
  * Mirrors the Stride Athletics Google Sheets structure used in production.
  */
 
-// ── Mock Auth0 session ─────────────────────────────────────────────
-
-export const MOCK_SESSION = {
-  user: {
-    sub: "auth0|demo-user-001",
-    name: "Demo User",
-    email: "demo@stride-athletics.com",
-    picture: "",
-  },
-  tokenSet: {
-    accessToken: "mock-access-token",
-    refreshToken: "mock-refresh-token",
-    expiresIn: 3600,
-  },
-};
-
-// ── Mock product catalog ────────────────────────────────────────────
-
-export interface MockProduct {
+interface MockProduct {
   SKU: string;
   Name: string;
   Category: string;
@@ -33,7 +15,7 @@ export interface MockProduct {
   "Image URL": string;
 }
 
-export const MOCK_PRODUCTS: MockProduct[] = [
+const MOCK_PRODUCTS: MockProduct[] = [
   {
     SKU: "STR-001",
     Name: "Classic Runner",
@@ -163,93 +145,6 @@ export const MOCK_PRODUCTS: MockProduct[] = [
     "Promo Active": "FALSE",
     Inventory: "60",
     "Image URL": "https://y3l8rbm69ww9fiju.public.blob.vercel-storage.com/products/str-013-rnO6eSnuuRm4UG21CBnbxoJP4jakyb.jpg",
-  },
-];
-
-// ── Mock launch schedule ────────────────────────────────────────────
-
-export interface MockLaunch {
-  "Launch ID": string;
-  Name: string;
-  "Start Date": string;
-  "End Date": string;
-  Status: string;
-  SKUs: string;
-  "Discount %": number;
-}
-
-export const MOCK_LAUNCHES: MockLaunch[] = [
-  {
-    "Launch ID": "L001",
-    Name: "Spring Sale 2026",
-    "Start Date": "2026-04-10",
-    "End Date": "2026-04-30",
-    Status: "Upcoming",
-    SKUs: "STR-001,STR-002,STR-003",
-    "Discount %": 20,
-  },
-  {
-    "Launch ID": "L002",
-    Name: "Training Days",
-    "Start Date": "2026-05-01",
-    "End Date": "2026-05-15",
-    Status: "Planned",
-    SKUs: "STR-005,STR-008",
-    "Discount %": 15,
-  },
-  {
-    "Launch ID": "L003",
-    Name: "Back to School 2026",
-    "Start Date": "2026-04-20",
-    "End Date": "2026-05-10",
-    Status: "Draft",
-    SKUs: "STR-004,STR-007,STR-009",
-    "Discount %": 25,
-  },
-  {
-    "Launch ID": "L004",
-    Name: "Winter Clearance 2025",
-    "Start Date": "2025-12-01",
-    "End Date": "2025-12-31",
-    Status: "Completed",
-    SKUs: "STR-004,STR-011",
-    "Discount %": 30,
-  },
-  {
-    "Launch ID": "L005",
-    Name: "Spring Colorway Drop",
-    "Start Date": "2026-04-10",
-    "End Date": "2026-04-30",
-    Status: "Launching",
-    SKUs: "STR-009",
-    "Discount %": 0,
-  },
-  {
-    "Launch ID": "L006",
-    Name: "Winter Trail GTX Launch",
-    "Start Date": "2026-05-15",
-    "End Date": "2026-05-31",
-    Status: "Planned",
-    SKUs: "STR-013",
-    "Discount %": 0,
-  },
-  {
-    "Launch ID": "L007",
-    Name: "Summer Mesh Runner Launch",
-    "Start Date": "2026-06-01",
-    "End Date": "2026-06-30",
-    Status: "Planned",
-    SKUs: "STR-014",
-    "Discount %": 0,
-  },
-  {
-    "Launch ID": "L008",
-    Name: "Recovery Slides Launch",
-    "Start Date": "2026-07-01",
-    "End Date": "2026-07-31",
-    Status: "Pipeline",
-    SKUs: "STR-015",
-    "Discount %": 0,
   },
 ];
 

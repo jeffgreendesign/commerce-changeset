@@ -15,7 +15,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
 import { z } from "zod/v4";
@@ -24,7 +23,6 @@ import type { UseGeminiLiveReturn } from "@/lib/hooks/use-gemini-live";
 import { useLayout } from "@/components/dashboard/layout-shell";
 import { useWorkspace } from "@/components/workspace/workspace-provider";
 import { ACTIVE_VIEWS, type ActiveView } from "@/lib/navigation-types";
-import type { PipelinePhase } from "@/lib/pipeline-phase";
 import type {
   EmotionalState,
   ToolCallHandler,
@@ -79,11 +77,6 @@ export interface VoiceContextValue {
   handleVoiceDeactivate: () => Promise<void>;
   sendText: (message: string) => void;
 
-  // Demo affect (persists across view switches)
-  demoEmotionalState: EmotionalState;
-  demoStressLevel: number;
-  setDemoAffect: (phase: PipelinePhase) => void;
-
   // View handler registration
   registerToolHandler: (handler: ViewToolHandler) => void;
   unregisterToolHandler: (handler: ViewToolHandler) => void;
@@ -97,43 +90,6 @@ export function useVoice(): VoiceContextValue {
   const ctx = useContext(VoiceContext);
   if (!ctx) throw new Error("useVoice must be used inside <VoiceProvider>");
   return ctx;
-}
-
-// ── Demo affect helpers ─────────────────────────────────────────────
-
-function demoAffectFromPhase(phase: PipelinePhase): EmotionalState {
-  switch (phase) {
-    case "loading":
-      return "rushed";
-    case "draft":
-      return "uncertain";
-    case "executing":
-    case "rolling_back":
-    case "error":
-      return "stressed";
-    case "complete":
-      return "calm";
-    default:
-      return "calm";
-  }
-}
-
-function demoStressFromPhase(phase: PipelinePhase): number {
-  switch (phase) {
-    case "loading":
-      return 0.5;
-    case "draft":
-      return 0.35;
-    case "executing":
-    case "rolling_back":
-      return 0.75;
-    case "error":
-      return 0.8;
-    case "complete":
-      return 0.1;
-    default:
-      return 0.15;
-  }
 }
 
 // ── Provider ────────────────────────────────────────────────────────
@@ -178,16 +134,6 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
   // Stable session ID — generated on activate, used on deactivate
   const voiceSessionIdRef = useRef<string | null>(null);
-
-  // Demo affect state (persists across view switches)
-  const [demoEmotionalState, setDemoEmotionalState] =
-    useState<EmotionalState>("calm");
-  const [demoStressLevel, setDemoStressLevel] = useState(0.15);
-
-  const setDemoAffect = useCallback((phase: PipelinePhase) => {
-    setDemoEmotionalState(demoAffectFromPhase(phase));
-    setDemoStressLevel(demoStressFromPhase(phase));
-  }, []);
 
   // Voice start time for session duration logging
   const voiceStartTimeRef = useRef(0);
@@ -477,9 +423,6 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       handleVoiceActivate,
       handleVoiceDeactivate,
       sendText: geminiLive.sendText,
-      demoEmotionalState,
-      demoStressLevel,
-      setDemoAffect,
       registerToolHandler,
       unregisterToolHandler,
       registerTranscriptCallbacks,
@@ -505,9 +448,6 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       handleVoiceActivate,
       handleVoiceDeactivate,
       geminiLive.sendText,
-      demoEmotionalState,
-      demoStressLevel,
-      setDemoAffect,
       registerToolHandler,
       unregisterToolHandler,
       registerTranscriptCallbacks,

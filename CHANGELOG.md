@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ### Refactoring
 
+- Remove commented-out Gemini voice sidecar block, dead sidecar handler/state (resolving 2 ESLint warnings), unused voice/demo/skeleton/API-error helpers (`aggregateMetrics`, `parseAffectiveEvent`, `classifyPace`, `ReadResultSkeleton`, `MOCK_SESSION`, `MOCK_LAUNCHES`, dead `demoAffect` state in `VoiceProvider`), and internal-only exports
 - Remove unreachable dashboard `Inspector` drawer (`components/dashboard/inspector.tsx`) and dead inspector/context plumbing from `LayoutShell`, unused demo components (`mock-ciba-approval.tsx`, `demo-suggestion-chips.tsx`), and deprecated spike route `/api/spike/connect-google` (replaced by `/api/auth/connect-google`)
 
 ### Chores

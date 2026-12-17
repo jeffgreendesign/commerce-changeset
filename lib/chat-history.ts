@@ -46,7 +46,7 @@ export function generateChatId(): string {
   return crypto.randomUUID();
 }
 
-export function generateTitle(firstUserMessage: string): string {
+function generateTitle(firstUserMessage: string): string {
   const cleaned = firstUserMessage.trim().replace(/\n+/g, " ");
   if (cleaned.length <= MAX_TITLE_LENGTH) return cleaned;
   return cleaned.slice(0, MAX_TITLE_LENGTH - 1) + "\u2026";
@@ -80,7 +80,7 @@ export function loadSession(id: string): ChatSession | null {
   return sessions.find((s) => s.id === id) ?? null;
 }
 
-export function saveChatSession(session: ChatSession): boolean {
+function saveChatSession(session: ChatSession): boolean {
   if (typeof window === "undefined") return false;
   try {
     const sessions = loadAllSessions();
@@ -152,7 +152,7 @@ export function buildChatSession(
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** Cancel a pending autosave for the given session id. */
-export function cancelPendingSave(id: string): void {
+function cancelPendingSave(id: string): void {
   const timer = saveTimers.get(id);
   if (timer) {
     clearTimeout(timer);

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 // ── Types ────────────────────────────────────────────────────────────
 
-export type AgentTraceStatus = "running" | "completed" | "failed" | "blocked";
+type AgentTraceStatus = "running" | "completed" | "failed" | "blocked";
 
 export interface AgentTraceData {
   agent: string;

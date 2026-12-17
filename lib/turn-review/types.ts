@@ -1,8 +1,8 @@
-export type TurnMoveKind = "aggressive" | "controlled" | "scout" | "defensive";
+type TurnMoveKind = "aggressive" | "controlled" | "scout" | "defensive";
 
 export type TurnRiskState = "cleared" | "review" | "blocked";
 
-export interface BoardPressureMetric {
+interface BoardPressureMetric {
   id: string;
   label: string;
   value: number; // 0-100
@@ -10,18 +10,18 @@ export interface BoardPressureMetric {
   note: string;
 }
 
-export interface RegretPreview {
+interface RegretPreview {
   ifChosen: string;
   ifRejected: string;
 }
 
-export interface RollbackRehearsal {
+interface RollbackRehearsal {
   available: boolean;
   steps: string[];
   residualRisk: string;
 }
 
-export interface TurnReceiptPreview {
+interface TurnReceiptPreview {
   receiptId: string;
   chosenMoveId: string;
   policyDecision: string;

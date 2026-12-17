@@ -10,7 +10,6 @@
 import { MicIcon, MicOffIcon, Loader2Icon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useVoice } from "@/components/dashboard/voice-provider";
-import { useLayout } from "@/components/dashboard/layout-shell";
 
 export function VoiceIndicator() {
   const {
@@ -18,15 +17,13 @@ export function VoiceIndicator() {
     voiceConnecting,
     emotionalState,
     isCapturing,
-    demoEmotionalState,
     handleVoiceDeactivate,
   } = useVoice();
-  const { isDemo } = useLayout();
 
   // Nothing to show when disconnected and not connecting
   if (!voiceActive && !voiceConnecting) return null;
 
-  const displayEmotionalState = isDemo ? demoEmotionalState : emotionalState;
+  const displayEmotionalState = emotionalState;
 
   const emotionColor: Record<string, string> = {
     calm: "bg-emerald-500/30 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/40",

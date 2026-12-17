@@ -53,21 +53,3 @@ export function ChangeSetSkeleton() {
     </div>
   );
 }
-
-export function ReadResultSkeleton() {
-  return (
-    <div className="rounded-lg border bg-card p-6 space-y-3">
-      <Skeleton className="h-5 w-48" />
-      <div className="space-y-2">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="flex gap-3">
-            <Skeleton className="h-3.5 w-24" />
-            <Skeleton className="h-3.5 w-20" />
-            <Skeleton className="h-3.5 w-16" />
-            <Skeleton className="h-3.5 w-20" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
