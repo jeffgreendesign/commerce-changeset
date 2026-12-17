@@ -18,6 +18,14 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Keep demo results and verification checks tied to the reviewed draft when planning and execution load different fixture IDs.
+- Apply workspace product updates only for confirmed successful writes. Denied, expired or incomplete execution responses no longer apply the proposed changes.
+- Validate live writer actions against their SKU and field before approval. Reject duplicate bulk targets and mismatched product creation SKUs.
+- Match rollback results to unique writer operations and the original receipt, undo successful writes in reverse order, and require manual review for unsupported inverses. Preserve fractional changes at the policy threshold.
+- Validate execute requests as drafts with unique operation IDs, consistent agent tiers, policy decisions and risk totals. Reject malformed JSON and prior approvals or execution data before dispatch.
+- Derive policy inputs from the agent and number of bulk price diffs, and use the absolute price change for escalation.
+- Require fresh approval for every live changeset with writer operations, regardless of the submitted risk summary. Skip the writer for read-only changesets.
+- Bind each CIBA approval to its own user and message so overlapping requests cannot overwrite them.
 - Skip `auth0.middleware()` in `proxy.ts` when `AUTH0_DOMAIN` is unset. Since `@auth0/nextjs-auth0` 4.35, a client with no domain runs in "resolver mode" and the middleware throws `DomainResolutionError` on every request. Through 4.16 it passed non-auth requests through. Without the guard, a deployment with no Auth0 env (local setup from `.env.example`, which has no Auth0 variables) returned 500 for every proxied route, including the demo's `/api/reader` call ("Failed to load products (500)"). Configured deployments are unaffected. Pages and routes that call `auth0.getSession()` still return 500 when Auth0 is unconfigured, where 4.16 returned the page, redirected, or 401'd. That needs a follow-up across 12 call sites.
 - Fix the `$NaN` old price on the Classic Runner (STR-001) product tile after submitting a discount. The tile is keyed by SKU, and the last operation for STR-001 is the `Promo Price` update with `before: ""` (no promo price yet; blank Sheets cells arrive the same way in live data). The tile parsed that with a bare `parseFloat`, and `NaN.toFixed(2)` rendered as `$NaN` in the struck-through price and the tile's `aria-label`. Only the "after" side was guarded. Prices now go through a new `lib/price.ts` (`parsePrice` returns `null` for blank or non-numeric values; `resolvePriceChange` falls back to the base price on a blank side). STR-001 now shows `$129.99 → $103.99 ↓20%`. Regression tests in `__tests__/price.test.ts` cover the demo scenario's diffs.
 - Keep lint passing on `eslint-plugin-react-hooks` 7.1, which `eslint-config-next` 16.4.5 requires. `isBusy` is declared before `handleRollback` closes over it, the submit-message ref is updated in an effect, and the Gemini Live connect call no longer casts its config with `typeof` on the local client. That cast made the new React compiler rule drop the `connect` memoization. (PR `#92`)
@@ -27,6 +35,10 @@ All notable changes to this project will be documented in this file.
 ### Chores
 
 - Run the pre-commit and CI security scan once per rule per file, preserving warning order and line numbers.
+- Cover signed judge session routing and receipt IDs across separate demo instances without mutating shared scenarios.
+- Test live SKU parsing, single-column writes, product creation identity and duplicate bulk targets before approval.
+- Cover policy facts, no-op filtering, risk labels, rollback ordering, result matching and the fractional escalation threshold.
+- Test concurrent CIBA bindings, writer dispatch, draft validation and demo isolation with mocked services.
 - Update agent model to Claude Sonnet 5 (Reader and Orchestrator); demo classifier moves to the `claude-haiku-4-5` alias
 - Centralize runtime model IDs in `lib/agents/models.ts`, overridable via `READER_MODEL` / `ORCHESTRATOR_MODEL` / `CLASSIFIER_MODEL` and validated at module load so an empty override fails at boot rather than at the first agent call. The user-facing model label stays a fixed constant — it is imported by client components, where a non-`NEXT_PUBLIC_` env read is inlined as `undefined`.
 - Set an explicit `maxOutputTokens` on the orchestrator decomposition step; Sonnet 5 runs adaptive thinking by default and the output cap covers thinking plus response together

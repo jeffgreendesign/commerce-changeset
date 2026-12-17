@@ -9,9 +9,7 @@
  * Uses "block" mode: the SDK polls internally and resolves when the
  * user approves, denies, or the request expires (up to 120s).
  *
- * Matches the spike's singleton pattern: the tool and wrapper are
- * created once; dynamic values (userId, bindingMessage) are read from
- * module-level variables at invocation time via async callbacks.
+ * Each invocation captures its own user and binding message.
  */
 
 import type { Tool } from "ai";
@@ -66,47 +64,38 @@ function buildBindingMessage(changeSet: ChangeSet): string {
   return sanitizeBindingMessage(msg);
 }
 
-// ── Singleton CIBA tool ──────────────────────────────────────────────
-// Matches the spike pattern: create once, read dynamic values via
-// module-level variables at invocation time.
+// The SDK can resolve these callbacks after other requests have started.
+// Share the client, but bind each tool to its own approval request.
+let auth0AI: Auth0AI;
 
-let _currentUserId = "";
-let _currentBindingMessage = "";
+function createCibaApprovalTool(userId: string, bindingMessage: string): Tool {
+  auth0AI ??= new Auth0AI();
+  const withCibaApproval = auth0AI.withAsyncAuthorization({
+    userID: async () => userId,
+    bindingMessage: async () => bindingMessage,
+    scopes: ["openid"],
+    requestedExpiry: 120,
+    onAuthorizationRequest: "block",
+  });
 
-let cibaApprovalTool: Tool;
-
-function getCibaApprovalTool(): Tool {
-  if (!cibaApprovalTool) {
-    const auth0AI = new Auth0AI();
-
-    const withCibaApproval = auth0AI.withAsyncAuthorization({
-      userID: async () => _currentUserId,
-      bindingMessage: async () => _currentBindingMessage,
-      scopes: ["openid"],
-      requestedExpiry: 120,
-      onAuthorizationRequest: "block",
-    });
-
-    cibaApprovalTool = withCibaApproval({
-      description: "Request CIBA approval for change set execution",
-      inputSchema: z.object({}),
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      execute: async (_input: Record<string, never>) => {
-        const credentials = getAsyncAuthorizationCredentials();
-        if (!credentials) {
-          return { approved: false as const };
-        }
-        return {
-          approved: true as const,
-          scopes: credentials.scopes,
-          hasAuthorizationDetails:
-            !!credentials.authorizationDetails?.length,
-          authorizationDetails: credentials.authorizationDetails,
-        };
-      },
-    });
-  }
-  return cibaApprovalTool;
+  return withCibaApproval({
+    description: "Request CIBA approval for change set execution",
+    inputSchema: z.object({}),
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    execute: async (_input: Record<string, never>) => {
+      const credentials = getAsyncAuthorizationCredentials();
+      if (!credentials) {
+        return { approved: false as const };
+      }
+      return {
+        approved: true as const,
+        scopes: credentials.scopes,
+        hasAuthorizationDetails:
+          !!credentials.authorizationDetails?.length,
+        authorizationDetails: credentials.authorizationDetails,
+      };
+    },
+  });
 }
 
 // ── Approval function ────────────────────────────────────────────────
@@ -115,18 +104,16 @@ export async function requestApproval(
   changeSet: ChangeSet,
   userId: string
 ): Promise<ApprovalResult> {
-  // Set dynamic values that the singleton callbacks read at invocation time.
-  _currentUserId = userId;
-  _currentBindingMessage = buildBindingMessage(changeSet);
+  const bindingMessage = buildBindingMessage(changeSet);
 
   const requireApproval = changeSet.operations.filter((op) => op.tier >= 2).length;
-  console.log(`[approval] Requesting CIBA for ${requireApproval} operations requiring approval — binding: "${_currentBindingMessage}"`);
+  console.log(`[approval] Requesting CIBA for ${requireApproval} operations requiring approval — binding: "${bindingMessage}"`);
 
   setAIContext({
     threadID: `ciba-approval-${changeSet.id}`,
   });
 
-  const tool = getCibaApprovalTool();
+  const tool = createCibaApprovalTool(userId, bindingMessage);
 
   // Manually invoke the wrapped tool (same pattern as CIBA spike).
   // The wrapper replaces execute with protect(), which expects (input, ctx).

@@ -262,7 +262,9 @@ export async function executeChangeSet(
   let cs: ChangeSet = { ...changeSet };
 
   const writerOps = cs.operations.filter((op) => op.agent === "writer");
-  const needsCIBA = cs.riskSummary.requiresCIBA && writerOps.length > 0;
+  // Drafts round-trip through the client. Only the actual write set
+  // determines whether we need a fresh approval.
+  const needsCIBA = writerOps.length > 0;
 
   // Step 1: Request CIBA approval (only when required)
   if (needsCIBA) {
@@ -305,7 +307,9 @@ export async function executeChangeSet(
   // Step 3: Execute writer operations
   cs = { ...cs, status: "executing" };
   callbacks?.onPhaseStart?.("writing", `Executing ${writerOps.length} write operations`);
-  const writerResult = await runWriterAgent(writerOps, refreshToken);
+  const writerResult = writerOps.length
+    ? await runWriterAgent(writerOps, refreshToken)
+    : { results: [], totalDuration: 0 };
 
   // Stream individual operation results via callbacks
   for (const result of writerResult.results) {

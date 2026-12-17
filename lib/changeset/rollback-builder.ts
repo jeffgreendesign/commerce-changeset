@@ -30,8 +30,8 @@ function maxPriceChangePercent(
   for (const d of diffs) {
     const from = Number(d.before);
     const to = Number(d.after);
-    if (from > 0) {
-      const pct = Math.abs(Math.round(((from - to) / from) * 100));
+    if (from > 0 && Number.isFinite(from) && Number.isFinite(to)) {
+      const pct = Math.abs(((from - to) / from) * 100);
       if (max === undefined || pct > max) {
         max = pct;
       }
@@ -43,8 +43,8 @@ function maxPriceChangePercent(
 /**
  * Build a reversal changeset from an executed original.
  *
- * Only writer operations that succeeded are reversed — failed operations
- * had no effect and need no reversal. The resulting draft goes through
+ * Only writer operations reported as successful are reversed. A failed
+ * multi-row write may need manual reconciliation. The draft goes through
  * the normal execution pipeline (including CIBA approval for writes).
  */
 export async function buildRollbackChangeSet(
@@ -70,23 +70,39 @@ export async function buildRollbackChangeSet(
     );
   }
 
-  const succeededIds = new Set(
-    original.execution.results
-      .filter((r) => r.status === "success")
-      .map((r) => r.operationId)
-  );
+  const { results, receipt } = original.execution;
+  const ids = new Set(original.operations.map((op) => op.id));
+  const writers = original.operations.filter((op) => op.agent === "writer");
+  const statuses = new Map(results.map((r) => [r.operationId, r.status]));
+  if (
+    receipt.changeSetId !== original.id ||
+    ids.size !== original.operations.length ||
+    statuses.size !== results.length ||
+    statuses.size !== writers.length ||
+    writers.some((op) => !statuses.has(op.id))
+  ) {
+    throw new RollbackValidationError(
+      "Expected a matching receipt and one result per unique writer operation."
+    );
+  }
 
-  const writerOps = original.operations.filter(
-    (op) => op.agent === "writer" && succeededIds.has(op.id)
-  );
-
-  if (writerOps.length === 0) {
+  const succeeded = writers.filter((op) => statuses.get(op.id) === "success");
+  if (succeeded.length === 0) {
     throw new RollbackValidationError(
       "No successfully-executed writer operations to roll back."
     );
   }
 
-  const reversedOps: ParsedOperation[] = writerOps.map((op) => {
+  // Unwind sequential writes to the same cell in last-in, first-out order.
+  const reversedOps: ParsedOperation[] = succeeded.reverse().map((op) => {
+    if (
+      op.rollback.action !== op.action ||
+      !["update_price", "bulk_price_change", "set_promo_status", "update_inventory_flag"].includes(op.action)
+    ) {
+      throw new RollbackValidationError(
+        `Operation "${op.action}" requires manual rollback review.`
+      );
+    }
     const invertedDiffs = op.diff.map((d) => ({
       field: d.field,
       before: d.after,
@@ -103,7 +119,7 @@ export async function buildRollbackChangeSet(
 
     return {
       agent: "writer" as const,
-      action: op.rollback.action,
+      action: op.action,
       target: op.target,
       diff: invertedDiffs,
       operationType: "write" as const,
