@@ -14,6 +14,17 @@ interface ChangelogEntry {
 
 const entries: ChangelogEntry[] = [
   {
+    date: "Dec 16",
+    title: "December Upgrade",
+    items: [
+      "Reader and Orchestrator agents moved to Claude Sonnet 5.5; demo classifier moved to Claude Haiku 5.5",
+      "Security patches: Next.js 16.4.5 for the November advisories, then 16.5.2; patched zod for Auth0 AI; npm audit now clean",
+      "Dependency upgrades: React 19.3, Google GenAI SDK 3, Lucide 1, Vitest 5, TypeScript 6",
+      "Fixed a $NaN price on the Classic Runner tile after submitting a discount",
+      "Evaluated Gemini Live 1 for voice; staying on Gemini 3.1 Flash Live until it can be verified in a live session",
+    ],
+  },
+  {
     date: "Aug 3",
     title: "Model Refresh & Release Hygiene",
     items: [

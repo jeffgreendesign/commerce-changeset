@@ -30,6 +30,10 @@ All notable changes to this project will be documented in this file.
 - Move Reader and Orchestrator to Claude Sonnet 5.5 (`claude-sonnet-5-5`) and the demo classifier to Claude Haiku 5.5 (`claude-haiku-5-5`). Both IDs are in the installed `@ai-sdk/anthropic` 3.0.148 capability table and Anthropic's current model list. The call sites set no sampling parameters, no forced tool choice, and no disabled or budget thinking, all of which Sonnet 5.5 rejects. The classifier pins `effort: "low"` because Haiku 5.5 thinks by default at medium effort, and this is a one-field intent match on the request path. `ORCHESTRATOR_MODEL_LABEL`, README, and `llms.txt` updated to match; env overrides unchanged.
 - Move the Vitest config to `vitest.config.mts` and resolve the `@` alias from `import.meta.url`. Vite 8 warned that the `.ts` config used ESM syntax in a file loaded as CommonJS.
 
+### Content
+
+- Add a Dec 16 entry to the public changelog page covering the model move, security patches, dependency upgrades, the `$NaN` fix, and the Gemini Live 1 evaluation
+
 ### Docs
 
 - Clarify demo safety boundaries in README and the design spec: scope CIBA gating and audit-trail claims to this implementation, relabel voice stress/fatigue signals as synthetic demo values, add an explicit no-medical/biometric/psychological-inference statement, and scrub a sample email from the archived design spec (PR `#71`)
