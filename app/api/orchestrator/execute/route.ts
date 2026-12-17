@@ -91,6 +91,31 @@ const DraftSchema = z.looseObject({
 
 const RequestBody = z.object({ changeSet: DraftSchema });
 
+// The live writer updates a single column per action. Validate all targets
+// before approval, especially bulk rows which are written sequentially.
+const skuTarget = z.string().regex(/^STR-\d{3}(?:\s|$)/);
+const singleField = (field: string) => z.tuple([z.object({ field: z.literal(field) })]);
+const LiveWrite = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("update_price"), target: skuTarget, diff: singleField("Promo Price") }),
+  z.object({ action: z.literal("set_promo_status"), target: skuTarget, diff: singleField("Promo Active") }),
+  z.object({ action: z.literal("update_inventory_flag"), target: skuTarget, diff: singleField("Inventory") }),
+  z.object({
+    action: z.literal("bulk_price_change"),
+    tier: z.literal(RiskTier.BULK),
+    diff: z.array(z.object({
+      field: z.string().regex(/^Promo Price \(STR-\d{3}\)$/),
+    })).min(2).refine((rows) => new Set(rows.map((d) => d.field)).size === rows.length),
+  }),
+  z.object({
+    action: z.literal("create_product"),
+    target: skuTarget,
+    diff: z.array(z.object({ field: nonBlank, after: cell })),
+  }).refine(({ target, diff }) =>
+    new Set(diff.map((d) => d.field)).size === diff.length &&
+    diff.find((d) => d.field === "SKU")?.after === target.split(/\s/)[0]
+  ),
+]);
+
 export async function POST(request: Request) {
   const isDemo = await isDemoSession();
   const session = isDemo ? null : await auth0.getSession();
@@ -173,6 +198,10 @@ export async function POST(request: Request) {
   }
 
   // ── Production mode ───────────────────────────────────────────────
+  if (changeSet.operations.some((op) => op.agent === "writer" && !LiveWrite.safeParse(op).success)) {
+    return apiError(BAD_REQUEST, "Invalid writer action, target or diff", 400);
+  }
+
   const refreshToken = session.tokenSet.refreshToken;
   if (!refreshToken) {
     return apiError(
