@@ -168,6 +168,7 @@ export function useGeminiLive(
   const disconnectingRef = useRef(false);
   const primaryReadyRef = useRef(false);
   const sidecarReadyRef = useRef(false);
+  const sidecarTranscriptRef = useRef("");
 
   // Stable callback refs to avoid stale closures
   const onToolCallRef = useRef(onToolCall);
@@ -375,16 +376,29 @@ export function useGeminiLive(
 
   const handleSidecarMessage = useCallback((message: LiveServerMessage) => {
     try {
-    if (message.setupComplete) {
-      console.log("[gemini-live] Sidecar setup complete — ready for audio");
-      sidecarReadyRef.current = true;
-      return;
-    }
+      if (message.setupComplete) {
+        sidecarTranscriptRef.current = "";
+        sidecarReadyRef.current = true;
+        return;
+      }
 
-    // Parse text responses for affect signals
-    const text = message.text;
-    if (text) {
-      setSidecarStatus((prev) => ({ ...prev, receiving: true }));
+      // Ignore sidecar audio. A keyword can span multiple transcript chunks.
+      const content = message.serverContent;
+      if (!content) return;
+      if (content.interrupted) {
+        sidecarTranscriptRef.current = "";
+        return;
+      }
+      const chunk = content.outputTranscription?.text;
+      if (chunk) {
+        sidecarTranscriptRef.current += chunk;
+        setSidecarStatus((prev) => prev.receiving ? prev : { ...prev, receiving: true });
+      }
+      if (!content.turnComplete) return;
+
+      const text = sidecarTranscriptRef.current.trim();
+      sidecarTranscriptRef.current = "";
+      if (!text) return;
 
       // Parse stress level from sidecar's text output
       const stressMatch = text.match(
@@ -428,7 +442,6 @@ export function useGeminiLive(
         return newEmotionalState;
       });
       setPeakStressLevel((prev) => Math.max(prev, newStress));
-    }
     } catch (err) {
       console.error("[gemini-live] Error in sidecar message handler:", err);
     }
@@ -655,6 +668,7 @@ export function useGeminiLive(
     disconnectingRef.current = true;
     primaryReadyRef.current = false;
     sidecarReadyRef.current = false;
+    sidecarTranscriptRef.current = "";
 
     // Close sessions
     try {

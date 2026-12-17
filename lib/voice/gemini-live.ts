@@ -148,11 +148,12 @@ export function buildPrimarySDKConfig(
 /**
  * Build the SDK config for the sidecar (2.5 Native Audio) connection.
  *
- * Silent listener — TEXT output only, no tools, affective dialog enabled.
+ * Native audio requires AUDIO output. Use only its transcript for affect analysis.
  */
 export function buildSidecarSDKConfig(): Record<string, unknown> {
   return {
-    responseModalities: ["TEXT"],
+    responseModalities: ["AUDIO"],
+    outputAudioTranscription: {},
     systemInstruction: {
       parts: [{ text: SIDECAR_SYSTEM_INSTRUCTION }],
     },

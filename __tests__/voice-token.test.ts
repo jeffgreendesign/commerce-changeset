@@ -1,7 +1,12 @@
 import type { GoogleGenAI } from "@google/genai";
 import { afterEach, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/voice/token/route";
-import { buildPrimarySDKConfig, PRIMARY_MODEL } from "@/lib/voice/gemini-live";
+import {
+  buildPrimarySDKConfig,
+  buildSidecarSDKConfig,
+  PRIMARY_MODEL,
+  SIDECAR_MODEL,
+} from "@/lib/voice/gemini-live";
 
 const createToken = vi.hoisted(() =>
   vi.fn<GoogleGenAI["authTokens"]["create"]>()
@@ -33,9 +38,37 @@ it("binds the voice token to the primary model without locking client modalities
   expect(config?.lockAdditionalFields).toStrictEqual([]);
 });
 
-it("requests audio with output transcription for the primary session", () => {
-  // The native audio model accepts only AUDIO. Text must come from transcription.
-  const config = buildPrimarySDKConfig();
-  expect(config.responseModalities).toStrictEqual(["AUDIO"]);
-  expect(config.outputAudioTranscription).toStrictEqual({});
+it("locks only the sidecar model when the sidecar is enabled", async () => {
+  vi.stubEnv("GEMINI_API_KEY", "mock-only");
+  createToken.mockResolvedValue({ name: "mock-token" });
+  vi.resetModules();
+  vi.doMock("@/lib/voice/gemini-live", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/lib/voice/gemini-live")>()),
+    SIDECAR_ENABLED: true,
+  }));
+  try {
+    const { POST: postWithSidecar } = await import("@/app/api/voice/token/route");
+    const response = await postWithSidecar();
+
+    expect(response.status).toBe(200);
+    expect(createToken).toHaveBeenCalledTimes(2);
+    const { config } = createToken.mock.calls[1][0];
+    expect(config?.liveConnectConstraints).toStrictEqual({ model: SIDECAR_MODEL });
+    expect(config?.lockAdditionalFields).toStrictEqual([]);
+  } finally {
+    vi.doUnmock("@/lib/voice/gemini-live");
+    vi.resetModules();
+  }
 });
+
+it.each([
+  ["primary", buildPrimarySDKConfig],
+  ["sidecar", buildSidecarSDKConfig],
+] as const)(
+  "requests audio with output transcription for the %s session",
+  (_, buildConfig) => {
+    const config = buildConfig();
+    expect(config.responseModalities).toStrictEqual(["AUDIO"]);
+    expect(config.outputAudioTranscription).toStrictEqual({});
+  }
+);

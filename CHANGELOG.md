@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Update the disabled Gemini Live emotion sidecar to request audio with transcription and analyze each completed transcript without playing the audio.
 - Fix Gemini Live voice connections closing with code 1007 by binding each ephemeral token only to its model, so the client's audio and transcription settings take effect.
 - Keep demo results and verification checks tied to the reviewed draft when planning and execution load different fixture IDs.
 - Apply workspace product updates only for confirmed successful writes. Denied, expired or incomplete execution responses no longer apply the proposed changes.
