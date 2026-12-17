@@ -144,20 +144,7 @@ export function Workspace() {
               executing={phase === "executing"}
             />
           )}
-          <IntentBar
-            voiceActive={voice.voiceActive}
-            voiceConnecting={voice.voiceConnecting}
-            onVoiceActivate={voice.handleVoiceActivate}
-            onVoiceDeactivate={voice.handleVoiceDeactivate}
-            emotionalState={voice.emotionalState}
-            stressLevel={voice.stressLevel}
-            inputLevel={voice.inputLevel}
-            connectionState={voice.connectionState}
-            isSpeaking={voice.isSpeaking}
-            sidecarStatus={voice.sidecarStatus}
-            volume={voice.volume}
-            onVolumeChange={voice.setVolume}
-          />
+          <IntentBar />
         </div>
       )}
 
