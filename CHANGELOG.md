@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 ### Refactoring
 
+- Match demo prompts during the simulated analysis step so slower matches no longer wait an extra 1.5 seconds.
 - Load the chat view and its Markdown renderer when Chat opens, keeping them out of the initial workspace download.
 - Load the Gemini SDK when voice connects so text-only dashboard sessions skip the download.
 

@@ -32,10 +32,11 @@ export async function POST(request: Request) {
       return apiError(BAD_REQUEST, "Invalid request", 400);
     }
 
-    // Simulate reader agent + orchestrator analysis delay
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-    const scenario = await matchScenario(parsed.data.message);
+    // Keep the demo analysis step visible without adding its duration to a slow match.
+    const [scenario] = await Promise.all([
+      matchScenario(parsed.data.message),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ]);
     if (!scenario) {
       return NextResponse.json({
         changeSet: null,
