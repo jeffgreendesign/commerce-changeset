@@ -155,6 +155,35 @@ describe("execute request boundary", () => {
 
   const [first, second] = draft.operations;
   it.each([
+    ["unknown action", { action: "other" }],
+    ["truncated SKU", { target: "STR-0010" }],
+    ["wrong column", { diff: first.diff }],
+    ["extra field", { diff: [...second.diff, ...first.diff] }],
+    ["mismatched new SKU", {
+      action: "create_product", diff: [{ field: "SKU", before: "", after: "STR-002" }],
+    }],
+  ])("rejects a live write with %s", async (_, patch) => {
+    session.mockResolvedValue({ tokenSet: {} });
+    const operations = [first, { ...second, ...patch }];
+    expect((await post({ ...draft, operations })).status).toBe(400);
+  });
+
+  it("checks every bulk SKU before requesting approval", async () => {
+    session.mockResolvedValue({ tokenSet: { refreshToken: "mock" }, user: { sub: "user" } });
+    bindings.mockReturnValue({ name: "AUTH0_AI_INTERRUPT", code: "access_denied" });
+    const bulk = structuredClone(DEMO_SCENARIOS[1].changeSet);
+    const op = bulk.operations.find((op) => op.action === "bulk_price_change")!;
+    for (const diff of op.diff) diff.field = `Promo Price (${diff.field.split(" ")[0]})`;
+    const response = await post(bulk);
+    expect(response.status).toBe(200);
+    expect((await response.json()).changeSet.status).toBe("denied");
+    op.diff[1].field = op.diff[0].field;
+    expect((await post(bulk)).status).toBe(400);
+    expect(bindings).toHaveBeenCalledOnce();
+    expect(runWriterAgent).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["replayed execution", { execution: {} }],
     ["preapproval", { approval: {} }],
     ["non-draft status", { status: "completed" }],

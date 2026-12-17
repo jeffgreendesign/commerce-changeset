@@ -26,6 +26,7 @@ All notable changes to this project will be documented in this file.
 
 ### Chores
 
+- Test live SKU parsing, single-column writes, product creation identity and duplicate bulk targets before approval.
 - Cover policy facts, no-op filtering, risk labels, rollback ordering, result matching and the fractional escalation threshold.
 - Test concurrent CIBA bindings, writer dispatch, draft validation and demo isolation with mocked services.
 - Update agent model to Claude Sonnet 5 (Reader and Orchestrator); demo classifier moves to the `claude-haiku-4-5` alias
