@@ -9,6 +9,12 @@
  *   - components/demo/demo-insight-bar.tsx
  *   - components/demo/demo-annotation-provider.tsx
  *   - README.md, llms.txt
+ *
+ * Sonnet 5.5 and Haiku 5.5 reject non-default sampling parameters
+ * (`temperature`, `topP`, `topK`) and budget-based thinking, and Sonnet 5.5
+ * also rejects forced tool choice and `thinking: { type: "disabled" }`. None of
+ * the call sites set those; keep it that way, and use `effort` to trade depth
+ * for latency. `generateObject` uses native structured output on both models.
  */
 
 import { z } from "zod/v4";
@@ -37,21 +43,21 @@ function modelId(name: string, override: string | undefined, fallback: string) {
 export const READER_MODEL = modelId(
   "READER_MODEL",
   process.env.READER_MODEL,
-  "claude-sonnet-5"
+  "claude-sonnet-5-5"
 );
 
 /** Orchestrator Agent — request decomposition into operations (generateObject). */
 export const ORCHESTRATOR_MODEL = modelId(
   "ORCHESTRATOR_MODEL",
   process.env.ORCHESTRATOR_MODEL,
-  "claude-sonnet-5"
+  "claude-sonnet-5-5"
 );
 
 /** Demo scenario classifier — cheap fuzzy intent match (generateObject). */
 export const CLASSIFIER_MODEL = modelId(
   "CLASSIFIER_MODEL",
   process.env.CLASSIFIER_MODEL,
-  "claude-haiku-4-5"
+  "claude-haiku-5-5"
 );
 
 /**
@@ -62,13 +68,13 @@ export const CLASSIFIER_MODEL = modelId(
  * `undefined` and would silently fall through to the default anyway.
  * Update it alongside ORCHESTRATOR_MODEL.
  */
-export const ORCHESTRATOR_MODEL_LABEL = "Claude Sonnet 5";
+export const ORCHESTRATOR_MODEL_LABEL = "Claude Sonnet 5.5";
 
 /**
  * Output ceiling for the orchestrator's decomposition step.
  *
- * Sonnet 5 runs adaptive thinking by default, and the cap covers thinking plus
- * the response together — an unset ceiling risks truncating the operations
+ * Sonnet 5.5 runs adaptive thinking by default (it cannot be disabled), and the
+ * cap covers thinking plus the response together — an unset ceiling risks truncating the operations
  * array mid-object. The decomposition prompt also carries the full reader
  * summary plus raw tool results, so leave real headroom here.
  */
