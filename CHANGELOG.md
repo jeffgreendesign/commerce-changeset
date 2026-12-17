@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Apply workspace product updates only for confirmed successful writes. Denied, expired or incomplete execution responses no longer apply the proposed changes.
 - Validate live writer actions against their SKU and field before approval. Reject duplicate bulk targets and mismatched product creation SKUs.
 - Match rollback results to unique writer operations and the original receipt, undo successful writes in reverse order, and require manual review for unsupported inverses. Preserve fractional changes at the policy threshold.
 - Validate execute requests as drafts with unique operation IDs, consistent agent tiers, policy decisions and risk totals. Reject malformed JSON and prior approvals or execution data before dispatch.
