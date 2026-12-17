@@ -11,7 +11,7 @@ function isImageField(field: string): boolean {
 }
 
 /** Fields whose values should be displayed as currency. */
-function isCurrencyField(field: string): boolean {
+export function isCurrencyField(field: string): boolean {
   // Match exact "Promo Price", "Base Price", bulk fields like "Promo Price (STR-001)", and plain "Price"
   return /^(?:Promo|Base)\s*Price(?:\s*\(.*\))?$|^Price$/.test(field);
 }
@@ -25,7 +25,7 @@ function parseCurrency(value: string | number): number {
   return parseFloat(String(value).replace(/^\$/, ""));
 }
 
-function formatValue(value: string | number | boolean, field?: string): string {
+export function formatValue(value: string | number | boolean, field?: string): string {
   const s = String(value);
   if (s === "" || s === "undefined" || s === "null") return "\u2014";
   if (field && isCurrencyField(field) && isNumericCurrency(s))
@@ -33,7 +33,7 @@ function formatValue(value: string | number | boolean, field?: string): string {
   return s;
 }
 
-function computeChange(
+export function computeChange(
   before: string | number | boolean,
   after: string | number | boolean,
   field?: string,

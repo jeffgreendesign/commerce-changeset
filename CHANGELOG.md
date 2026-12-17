@@ -32,6 +32,7 @@ All notable changes to this project will be documented in this file.
 - Move Reader and Orchestrator to Claude Sonnet 5.5 (`claude-sonnet-5-5`) and the demo classifier to Claude Haiku 5.5 (`claude-haiku-5-5`). Both IDs are in the installed `@ai-sdk/anthropic` 3.0.148 capability table and Anthropic's current model list. The call sites set no sampling parameters, no forced tool choice, and no disabled or budget thinking, all of which Sonnet 5.5 rejects. The classifier pins `effort: "low"` because Haiku 5.5 thinks by default at medium effort, and this is a one-field intent match on the request path. `ORCHESTRATOR_MODEL_LABEL`, README, and `llms.txt` updated to match; env overrides unchanged.
 - Move the Vitest config to `vitest.config.mts` and resolve the `@` alias from `import.meta.url`. Vite 8 warned that the `.ts` config used ESM syntax in a file loaded as CommonJS.
 - Add `fast-check` devDependency for property-based regression tests under `__tests__/properties/`
+- Add property-based regression tests for `lib/price.ts` (`b24a8f4`) and `components/changeset/diff-view.tsx` (`06b09cd`, `6e0d87c`)
 
 ### Content
 
