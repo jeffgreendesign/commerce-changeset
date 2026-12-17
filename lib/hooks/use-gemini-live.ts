@@ -10,7 +10,6 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { GoogleGenAI } from "@google/genai";
 import type { Session, LiveServerMessage } from "@google/genai";
 import { z } from "zod/v4";
 import { DEMO_HEADER_NAME } from "@/lib/demo/config";
@@ -453,10 +452,13 @@ export function useGeminiLive(
       });
       mediaStreamRef.current = stream;
 
-      // 2. Fetch ephemeral tokens (after mic permission to avoid token expiry)
+      // 2. Load the voice SDK alongside the token request after mic permission.
       const tokenHeaders: Record<string, string> = {};
       if (isDemo) tokenHeaders[DEMO_HEADER_NAME] = "1";
-      const tokenRes = await fetch("/api/voice/token", { method: "POST", headers: tokenHeaders });
+      const [{ GoogleGenAI }, tokenRes] = await Promise.all([
+        import("@google/genai"),
+        fetch("/api/voice/token", { method: "POST", headers: tokenHeaders }),
+      ]);
       if (!tokenRes.ok) {
         const body = await tokenRes.json().catch(() => ({}));
         throw new Error(

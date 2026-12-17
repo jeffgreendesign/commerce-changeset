@@ -1,9 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { BookOpenIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Chat } from "./chat";
 import { Workspace } from "./workspace";
 import { LayoutShell, useLayout, isWorkspaceView } from "@/components/dashboard/layout-shell";
 import { WorkspaceProvider } from "@/components/workspace/workspace-provider";
@@ -18,6 +18,15 @@ import { VoiceIndicator } from "@/components/dashboard/voice-indicator";
 import { DEMO_TURN_REVIEW } from "@/lib/turn-review/demo-turn";
 import { TurnReviewBoard } from "@/components/turn-review/turn-review-board";
 import type { ActiveView } from "@/lib/navigation-types";
+
+// Keep chat's Markdown renderer and command palette off the workspace path.
+const Chat = dynamic(() => import("./chat").then((mod) => mod.Chat), {
+  loading: () => (
+    <p role="status" className="p-4 text-sm text-muted-foreground">
+      Loading chat…
+    </p>
+  ),
+});
 
 // ── Inner content that has access to layout context ──────────────────
 

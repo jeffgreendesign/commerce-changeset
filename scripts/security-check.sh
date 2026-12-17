@@ -19,9 +19,6 @@
 #   ./scripts/security-check.sh --strict     # Fail on findings (exit 1)
 #   ./scripts/security-check.sh --all        # Scan all of app/, lib/, components/
 #   ./scripts/security-check.sh --since REF  # Scan files changed vs REF (CI)
-#
-# Note: a full --all scan takes several minutes on this codebase, so CI uses
-# --since to scan only what the pull request touched.
 # ============================================================================
 set -euo pipefail
 
@@ -81,61 +78,55 @@ fi
 echo "Security scan: checking $(echo "$FILES" | wc -l | tr -d ' ') files..."
 echo ""
 
+# Run each expression once per file. Keep matching rule IDs by line number
+# so warnings stay in source order, including multiple hits on one line.
+scan_rule() {
+  local rule=$1 matches number line status
+  shift
+  matches=$(grep -anE "$@" -- "$file") || {
+    status=$?
+    [ "$status" -eq 1 ] && return 0  # No matches
+    return "$status"
+  }
+
+  while IFS=: read -r number line; do
+    if [ "$rule" = console ] || [ "$rule" = eval ]; then
+      # Strip leading whitespace before checking for commented-out code.
+      case "${line#"${line%%[![:space:]]*}"}" in
+        "//"*|"#"*|"*"*) continue ;;
+      esac
+    fi
+    findings[number]="${findings[number]-} $rule"
+  done <<< "$matches"
+}
+
 for file in $FILES; do
   [ -f "$file" ] || continue
-  LINE_NUM=0
+  findings=()
 
-  while IFS= read -r line; do
-    LINE_NUM=$((LINE_NUM + 1))
+  scan_rule path "(readFile|writeFile|readdir|mkdir|unlink|path\.join|path\.resolve)\s*\(.*\b(req\.|request\.|params\.|query\.|body\.|input)"
+  case "$file" in
+    *.test.* | *.spec.* | *__tests__* | *test_*) ;;
+    *) scan_rule console "console\.(log|debug)\(" ;;
+  esac
+  case "$file" in
+    *.example | *.template) ;;
+    *) scan_rule secret -i "(api_key|apikey|secret|password|token|private_key)\s*[:=]\s*['\"][A-Za-z0-9+/=_-]{8,}" ;;
+  esac
+  scan_rule eval "\beval\s*\("
+  scan_rule sql "(SELECT|INSERT|UPDATE|DELETE|DROP|ALTER).*(\\\$\{|\" *\+|f['\"])"
 
-    # Skip test files for console.log check
-    IS_TEST=false
-    case "$file" in
-      *.test.* | *.spec.* | *__tests__* | *test_*) IS_TEST=true ;;
-    esac
-
-    # --- Path Traversal ---
-    # User input flowing into fs.readFile, fs.writeFile, path.join without sanitization
-    if echo "$line" | grep -qE "(readFile|writeFile|readdir|mkdir|unlink|path\.join|path\.resolve)\s*\(.*\b(req\.|request\.|params\.|query\.|body\.|input)" 2>/dev/null; then
-      warn "Possible path traversal — user input in filesystem operation" "$file" "$LINE_NUM"
-    fi
-
-    # --- Console.log in non-test files ---
-    if [ "$IS_TEST" = false ] && echo "$line" | grep -qE "console\.(log|debug)\(" 2>/dev/null; then
-      # Skip comments
-      TRIMMED=$(echo "$line" | sed 's/^[[:space:]]*//')
-      case "$TRIMMED" in
-        "//"*|"#"*|"*"*) ;; # skip comments
-        *) warn "console.log() in non-test file (use structured logger)" "$file" "$LINE_NUM" ;;
+  for number in "${!findings[@]}"; do
+    for rule in ${findings[number]}; do
+      case "$rule" in
+        path) warn "Possible path traversal — user input in filesystem operation" "$file" "$number" ;;
+        console) warn "console.log() in non-test file (use structured logger)" "$file" "$number" ;;
+        secret) warn "Possible hardcoded secret" "$file" "$number" ;;
+        eval) warn "eval() usage — code injection risk" "$file" "$number" ;;
+        sql) warn "SQL string interpolation — use parameterized queries" "$file" "$number" ;;
       esac
-    fi
-
-    # --- Hardcoded Secrets ---
-    # API keys, tokens, passwords assigned as string literals
-    if echo "$line" | grep -qiE "(api_key|apikey|secret|password|token|private_key)\s*[:=]\s*['\"][A-Za-z0-9+/=_-]{8,}" 2>/dev/null; then
-      # Skip .env.example and template files
-      case "$file" in
-        *.example | *.template) ;;
-        *) warn "Possible hardcoded secret" "$file" "$LINE_NUM" ;;
-      esac
-    fi
-
-    # --- eval() Usage ---
-    if echo "$line" | grep -qE "\beval\s*\(" 2>/dev/null; then
-      TRIMMED=$(echo "$line" | sed 's/^[[:space:]]*//')
-      case "$TRIMMED" in
-        "//"*|"#"*|"*"*) ;; # skip comments
-        *) warn "eval() usage — code injection risk" "$file" "$LINE_NUM" ;;
-      esac
-    fi
-
-    # --- SQL String Interpolation ---
-    # Catches template literals and f-strings used in SQL-like contexts
-    if echo "$line" | grep -qE "(SELECT|INSERT|UPDATE|DELETE|DROP|ALTER).*(\\\$\{|\" *\+|f['\"])" 2>/dev/null; then
-      warn "SQL string interpolation — use parameterized queries" "$file" "$LINE_NUM"
-    fi
-
-  done < "$file"
+    done
+  done
 done
 
 # Summary

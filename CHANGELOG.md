@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Refactoring
+
+- Match demo prompts during the simulated analysis step so slower matches no longer wait an extra 1.5 seconds.
+- Load the chat view and its Markdown renderer when Chat opens, keeping them out of the initial workspace download.
+- Load the Gemini SDK when voice connects so text-only dashboard sessions skip the download.
+
 ### Features
 
 - Add synthetic Turn Review demo for comparing operator move choices inside the demo dashboard (PR `#72`)
@@ -20,6 +26,7 @@ All notable changes to this project will be documented in this file.
 
 ### Chores
 
+- Run the pre-commit and CI security scan once per rule per file, preserving warning order and line numbers.
 - Update agent model to Claude Sonnet 5 (Reader and Orchestrator); demo classifier moves to the `claude-haiku-4-5` alias
 - Centralize runtime model IDs in `lib/agents/models.ts`, overridable via `READER_MODEL` / `ORCHESTRATOR_MODEL` / `CLASSIFIER_MODEL` and validated at module load so an empty override fails at boot rather than at the first agent call. The user-facing model label stays a fixed constant — it is imported by client components, where a non-`NEXT_PUBLIC_` env read is inlined as `undefined`.
 - Set an explicit `maxOutputTokens` on the orchestrator decomposition step; Sonnet 5 runs adaptive thinking by default and the output cap covers thinking plus response together
