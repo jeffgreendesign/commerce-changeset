@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 
 ### Chores
 
+- Cover policy facts, no-op filtering, risk labels, rollback ordering, result matching and the fractional escalation threshold.
 - Test concurrent CIBA bindings, writer dispatch, draft validation and demo isolation with mocked services.
 - Update agent model to Claude Sonnet 5 (Reader and Orchestrator); demo classifier moves to the `claude-haiku-4-5` alias
 - Centralize runtime model IDs in `lib/agents/models.ts`, overridable via `READER_MODEL` / `ORCHESTRATOR_MODEL` / `CLASSIFIER_MODEL` and validated at module load so an empty override fails at boot rather than at the first agent call. The user-facing model label stays a fixed constant — it is imported by client components, where a non-`NEXT_PUBLIC_` env read is inlined as `undefined`.
