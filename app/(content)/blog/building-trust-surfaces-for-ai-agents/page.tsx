@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { BlogPostLayout } from "@/components/blog-post-layout";
 
 export const metadata: Metadata = {
   title:
@@ -10,38 +10,12 @@ export const metadata: Metadata = {
 
 export default function BlogPost() {
   return (
-    <article className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
-      {/* Back link */}
-      <Link
-        href="/blog"
-        className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-      >
-        &larr; Back to blog
-      </Link>
-
-      {/* Header */}
-      <header className="mt-6">
-        <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-          Building Trust Surfaces for AI Agents: What Token Vault Taught Us
-          About Authorization at the Speed of Autonomy
-        </h1>
-        <div className="mt-3 flex items-center gap-3 text-sm text-muted-foreground">
-          <time dateTime="2026-03-29">March 29, 2026</time>
-          <span aria-hidden="true">&middot;</span>
-          <span>5 min read</span>
-        </div>
-      </header>
-
-      {/* Hackathon callout */}
-      <div className="mt-8 rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm">
-        <p>
-          <strong>Bonus Blog Post Submission</strong> &mdash;{" "}
-          <a href="https://authorizedtoact.devpost.com/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">Authorized to Act: Auth0 for AI Agents</a>
-        </p>
-      </div>
-
-      {/* Content */}
-      <div className="mt-10 space-y-6 text-base leading-relaxed">
+    <BlogPostLayout
+      title="Building Trust Surfaces for AI Agents: What Token Vault Taught Us About Authorization at the Speed of Autonomy"
+      dateTime="2026-03-29"
+      dateLabel="March 29, 2026"
+      readTime="5 min read"
+    >
         {/* Section 1 */}
         <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
           The Problem We Started With
@@ -280,7 +254,6 @@ export default function BlogPost() {
             useful for testing and CI pipelines.
           </li>
         </ul>
-      </div>
-    </article>
+    </BlogPostLayout>
   );
 }

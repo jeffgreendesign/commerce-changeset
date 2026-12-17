@@ -5,17 +5,9 @@ import {
   LoaderIcon,
   CheckCircleIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { VoiceControls } from "@/components/dashboard/voice-controls";
-import { useIsMobile } from "@/lib/hooks/use-is-mobile";
-import { useLayout } from "@/components/dashboard/layout-shell";
+import { PromptInputBar } from "@/components/dashboard/prompt-input-bar";
+import { useVoice } from "@/components/dashboard/voice-provider";
 import { useWorkspace, type WorkspacePhase } from "./workspace-provider";
-import type {
-  EmotionalState,
-  GeminiLiveConnectionState,
-  SidecarStatus,
-} from "@/lib/voice/types";
 import type { PipelinePhase } from "@/lib/pipeline-phase";
 
 /** Map workspace phase to pipeline phase so VoiceControls demo affect works. */
@@ -36,35 +28,7 @@ const MULTI_CHIPS = [
   { label: "Toggle promo", prefill: "Toggle promo status" },
 ];
 
-interface IntentBarProps {
-  voiceActive: boolean;
-  voiceConnecting: boolean;
-  onVoiceActivate: () => void;
-  onVoiceDeactivate: () => void;
-  emotionalState?: EmotionalState;
-  stressLevel?: number;
-  inputLevel?: number;
-  connectionState?: GeminiLiveConnectionState;
-  isSpeaking?: boolean;
-  sidecarStatus?: SidecarStatus;
-  volume?: number;
-  onVolumeChange?: (volume: number) => void;
-}
-
-export function IntentBar({
-  voiceActive,
-  voiceConnecting,
-  onVoiceActivate,
-  onVoiceDeactivate,
-  emotionalState,
-  stressLevel,
-  inputLevel,
-  connectionState,
-  isSpeaking,
-  sidecarStatus,
-  volume,
-  onVolumeChange,
-}: IntentBarProps) {
+export function IntentBar() {
   const {
     products,
     selectedIds,
@@ -76,10 +40,9 @@ export function IntentBar({
     infoResponse,
     dismissInfo,
   } = useWorkspace();
-  const { isDemo } = useLayout();
+  const { voiceActive, voiceConnecting } = useVoice();
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const isMobile = useIsMobile();
   const pipelinePhase = toPipelinePhase(phase);
 
   const selectedProducts = useMemo(
@@ -117,7 +80,6 @@ export function IntentBar({
 
   const isBusy = phase === "executing" || phase === "preview";
   const hasDraft = !!draftChangeset && phase === "preview";
-  const showMobileVoiceDock = isMobile && (voiceActive || voiceConnecting);
 
   return (
     <div>
@@ -208,72 +170,16 @@ export function IntentBar({
         </div>
       )}
 
-      {/* Mobile voice dock — immersive bottom panel */}
-      {showMobileVoiceDock && (
-        <VoiceControls
-          isActive={voiceActive}
-          emotionalState={emotionalState}
-          stressLevel={stressLevel}
-          inputLevel={inputLevel}
-          connectionState={connectionState}
-          isSpeaking={isSpeaking}
-          sidecarStatus={sidecarStatus}
-          disabled={isBusy}
-          volume={volume}
-          onVolumeChange={onVolumeChange}
-          onActivate={onVoiceActivate}
-          onDeactivate={onVoiceDeactivate}
-          mobile
-          phase={pipelinePhase}
-          isDemo={isDemo}
-        />
-      )}
-
-      {/* Input bar — hidden when mobile voice dock is active */}
-      {!showMobileVoiceDock && (
-        <div className="glass-elevated input-glow border-t px-4 pt-4 pb-safe sm:px-6 lg:px-8">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSubmit();
-            }}
-            className="mx-auto max-w-4xl flex gap-2 sm:gap-3"
-          >
-            <Input
-              ref={inputRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={placeholder}
-              disabled={isBusy || (phase === "complete" && !infoResponse)}
-              className="flex-1"
-            />
-            <VoiceControls
-              isActive={voiceActive}
-              emotionalState={emotionalState}
-              stressLevel={stressLevel}
-              inputLevel={inputLevel}
-              connectionState={connectionState}
-              isSpeaking={isSpeaking}
-              sidecarStatus={sidecarStatus}
-              disabled={isBusy}
-              volume={volume}
-              onVolumeChange={onVolumeChange}
-              onActivate={onVoiceActivate}
-              onDeactivate={onVoiceDeactivate}
-              phase={pipelinePhase}
-              isDemo={isDemo}
-            />
-            <Button
-              type="submit"
-              disabled={!input.trim() || isBusy}
-              className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9"
-            >
-              <span className="hidden sm:inline">Send</span>
-              <span className="sm:hidden">Go</span>
-            </Button>
-          </form>
-        </div>
-      )}
+      <PromptInputBar
+        inputRef={inputRef}
+        value={input}
+        onChange={setInput}
+        onSubmit={handleSubmit}
+        placeholder={placeholder}
+        disabled={isBusy}
+        inputDisabled={isBusy || (phase === "complete" && !infoResponse)}
+        phase={pipelinePhase}
+      />
     </div>
   );
 }

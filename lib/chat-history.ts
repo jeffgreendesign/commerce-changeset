@@ -152,7 +152,7 @@ export function buildChatSession(
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** Cancel a pending autosave for the given session id. */
-export function cancelPendingSave(id: string): void {
+function cancelPendingSave(id: string): void {
   const timer = saveTimers.get(id);
   if (timer) {
     clearTimeout(timer);

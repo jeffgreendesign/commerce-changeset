@@ -14,7 +14,7 @@ import { useLayout } from "@/components/dashboard/layout-shell";
 import { useVoice, type ViewToolHandler } from "@/components/dashboard/voice-provider";
 
 export function Workspace() {
-  const { activeView, isDemo } = useLayout();
+  const { activeView } = useLayout();
   const {
     draftChangeset,
     phase,
@@ -144,20 +144,7 @@ export function Workspace() {
               executing={phase === "executing"}
             />
           )}
-          <IntentBar
-            voiceActive={voice.voiceActive}
-            voiceConnecting={voice.voiceConnecting}
-            onVoiceActivate={voice.handleVoiceActivate}
-            onVoiceDeactivate={voice.handleVoiceDeactivate}
-            emotionalState={isDemo ? voice.demoEmotionalState : voice.emotionalState}
-            stressLevel={isDemo ? voice.demoStressLevel : voice.stressLevel}
-            inputLevel={voice.inputLevel}
-            connectionState={voice.connectionState}
-            isSpeaking={voice.isSpeaking}
-            sidecarStatus={voice.sidecarStatus}
-            volume={voice.volume}
-            onVolumeChange={voice.setVolume}
-          />
+          <IntentBar />
         </div>
       )}
 

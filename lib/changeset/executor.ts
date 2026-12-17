@@ -32,8 +32,6 @@ export interface ExecuteChangeSetResult {
   error?: { code: string; message: string };
 }
 
-export type { ExecutorCallbacks };
-
 // ── Verification ─────────────────────────────────────────────────────
 
 /** Extract the SKU prefix from an operation target (e.g. "STR-001" from "STR-001 Classic Runner"). */

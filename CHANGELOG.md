@@ -6,12 +6,6 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Refactoring
-
-- Match demo prompts during the simulated analysis step so slower matches no longer wait an extra 1.5 seconds.
-- Load the chat view and its Markdown renderer when Chat opens, keeping them out of the initial workspace download.
-- Load the Gemini SDK when voice connects so text-only dashboard sessions skip the download.
-
 ### Features
 
 - Add synthetic Turn Review demo for comparing operator move choices inside the demo dashboard (PR `#72`)
@@ -35,6 +29,17 @@ All notable changes to this project will be documented in this file.
 - Keep lint passing on `eslint-plugin-react-hooks` 7.1, which `eslint-config-next` 16.4.5 requires. `isBusy` is declared before `handleRollback` closes over it, the submit-message ref is updated in an effect, and the Gemini Live connect call no longer casts its config with `typeof` on the local client. That cast made the new React compiler rule drop the `connect` memoization. (PR `#92`)
 - Gate Turn Review behind demo mode. The rail entry shipped `enabled: true` for every user and the dashboard rendered the hardcoded `DEMO_TURN_REVIEW` scenario unconditionally, presenting synthetic data to real users with no label. Non-demo sessions now fall back to the workspace even when the view is requested by direct link or restored history.
 - Stop minting a Gemini sidecar ephemeral token while the sidecar session is disabled. `use-gemini-live.ts` has had the sidecar connection commented out since the 1007-disconnect investigation, but `/api/voice/token` still issued a second token and advertised `sidecarModel` to the browser. A new `SIDECAR_ENABLED` flag in `lib/voice/gemini-live.ts` is now the single source of truth, and the response omits the sidecar fields while it is false.
+
+### Refactoring
+
+- Match demo prompts during the simulated analysis step so slower matches no longer wait an extra 1.5 seconds.
+- Load the chat view and its Markdown renderer when Chat opens, keeping them out of the initial workspace download.
+- Load the Gemini SDK when voice connects so text-only dashboard sessions skip the download.
+- Extract shared `PromptInputBar` (deduplicating the voice dock + prompt form across Chat and Workspace `IntentBar` and removing 12-prop voice drilling through `Workspace`) and `BlogPostLayout` (shared header/shell across blog posts)
+- Consolidate duplicated Google Sheets REST helpers into `lib/sheets.ts`, unify `PipelinePhase` type across dashboard/workspace components, reuse `lib/price.ts` in product views, and deduplicate Token Vault / refresh-token API error responses in `lib/api-error.ts`
+- Prune unused shadcn UI component (`components/ui/textarea.tsx`), unused shadcn sub-exports across `components/ui/*`, and unused CSS rules/tokens in `app/globals.css`
+- Retain the disabled Gemini voice sidecar and remove unused voice/demo/skeleton helpers (`aggregateMetrics`, `parseAffectiveEvent`, `classifyPace`, `ReadResultSkeleton`, `MOCK_SESSION`, `MOCK_LAUNCHES`, dead `demoAffect` state in `VoiceProvider`), and internal-only exports
+- Remove unreachable dashboard `Inspector` drawer (`components/dashboard/inspector.tsx`) and dead inspector/context plumbing from `LayoutShell`, unused demo components (`mock-ciba-approval.tsx`, `demo-suggestion-chips.tsx`), and deprecated spike route `/api/spike/connect-google` (replaced by `/api/auth/connect-google`)
 
 ### Chores
 

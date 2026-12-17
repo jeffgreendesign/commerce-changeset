@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { formatPrice as formatUsd, parsePrice } from "@/lib/price";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -71,9 +72,8 @@ function isPrice(val: string): boolean {
 }
 
 function formatPrice(val: string): string {
-  const num = parseFloat(val.replace(/[$,]/g, ""));
-  if (isNaN(num)) return val;
-  return `$${num.toFixed(2)}`;
+  const num = parsePrice(val);
+  return num === null ? val : formatUsd(num);
 }
 
 /** Normalize promo active flag from various sources. */

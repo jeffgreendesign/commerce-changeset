@@ -16,6 +16,7 @@ import type { ChangeSet, Operation, OperationDiff } from "@/lib/changeset/types"
 import type { ProactiveIssue } from "@/lib/voice/types";
 import { runProactiveChecks } from "@/lib/voice/proactive-insights";
 import { useLayout } from "@/components/dashboard/layout-shell";
+import type { PipelinePhase } from "@/lib/pipeline-phase";
 import {
   subscribeTimeline,
   getTimelineSnapshot,
@@ -68,15 +69,7 @@ export type WorkspacePhase =
   | "error";
 
 /** Phase values reported by the Chat component (superset of WorkspacePhase). */
-export type ChatActivityPhase =
-  | "idle"
-  | "loading"
-  | "draft"
-  | "executing"
-  | "rolling_back"
-  | "complete"
-  | "denied"
-  | "error";
+export type ChatActivityPhase = PipelinePhase;
 
 interface WorkspaceContextValue {
   products: Product[];
