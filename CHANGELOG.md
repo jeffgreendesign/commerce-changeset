@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Refactoring
+
+- Load the Gemini SDK when voice connects so text-only dashboard sessions skip the download.
+
 ### Features
 
 - Add synthetic Turn Review demo for comparing operator move choices inside the demo dashboard (PR `#72`)
