@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Keep demo results and verification checks tied to the reviewed draft when planning and execution load different fixture IDs.
 - Apply workspace product updates only for confirmed successful writes. Denied, expired or incomplete execution responses no longer apply the proposed changes.
 - Validate live writer actions against their SKU and field before approval. Reject duplicate bulk targets and mismatched product creation SKUs.
 - Match rollback results to unique writer operations and the original receipt, undo successful writes in reverse order, and require manual review for unsupported inverses. Preserve fractional changes at the policy threshold.

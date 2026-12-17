@@ -159,9 +159,26 @@ export async function POST(request: Request) {
     // Simulate CIBA approval + execution delay
     await new Promise((resolve) => setTimeout(resolve, 2500));
 
-    const executionResult = scenario?.executionResult ?? {
+    // Different server instances generate different fixture UUIDs. When
+    // matching by prompt, return results for the draft the user reviewed.
+    const fixture = scenario?.executionResult && structuredClone(scenario.executionResult);
+    if (fixture && scenario) {
+      const operations = scenario.changeSet.operations;
+      if (operations.length !== cs.operations.length || operations.some((op, i) =>
+        op.action !== cs.operations[i].action || op.target !== cs.operations[i].target
+      )) {
+        return apiError(BAD_REQUEST, "Operations differ from the demo scenario", 400);
+      }
+      const ids = new Map(operations.map((op, i) => [op.id, cs.operations[i].id]));
+      fixture.receipt.changeSetId = cs.id;
+      for (const result of [...fixture.results, ...fixture.receipt.verification.results]) {
+        result.operationId = ids.get(result.operationId) ?? result.operationId;
+      }
+    }
+
+    const executionResult = fixture ?? {
       executedAt: new Date().toISOString(),
-      results: cs.operations.map((op) => ({
+      results: cs.operations.filter((op) => op.agent === "writer").map((op) => ({
         operationId: op.id,
         status: "success" as const,
         duration: 400,
