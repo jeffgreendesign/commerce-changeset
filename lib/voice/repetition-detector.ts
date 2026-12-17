@@ -46,7 +46,9 @@ export function detectRepetition(
   for (const [action, ops] of byAction) {
     if (ops.length < REPETITION_THRESHOLD) continue;
 
-    const bulkAction = BULK_EQUIVALENTS[action];
+    const bulkAction = Object.hasOwn(BULK_EQUIVALENTS, action)
+      ? BULK_EQUIVALENTS[action]
+      : undefined;
     if (!bulkAction) continue;
 
     // Check if all operations apply a similar percentage change
