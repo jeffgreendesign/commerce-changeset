@@ -153,6 +153,26 @@ describe("execute request boundary", () => {
     expect(runWriterAgent).not.toHaveBeenCalled();
   });
 
+  it("uses the judge's draft IDs when matching a scenario from another instance", async () => {
+    vi.useFakeTimers();
+    header.mockReturnValue("1");
+    cookie.mockReturnValue(false);
+    judge.mockResolvedValue(true);
+    const operations = draft.operations.map((op) => ({ ...op, id: crypto.randomUUID() }));
+    const pending = post({ ...draft, id: "another-instance", operations });
+    await vi.runAllTimersAsync();
+    const response = await pending;
+    expect(response.status).toBe(200);
+    const { changeSet: { execution } } = await response.json();
+    expect(execution.receipt.changeSetId).toBe("another-instance");
+    const ids = operations.map(({ id }) => ({ operationId: id }));
+    expect(execution.results).toMatchObject(ids);
+    expect(execution.receipt.verification.results).toMatchObject(ids);
+    expect(DEMO_SCENARIOS[0].executionResult?.receipt.changeSetId).toBe(draft.id);
+    expect(session).not.toHaveBeenCalled();
+    expect(runWriterAgent).not.toHaveBeenCalled();
+  });
+
   const [first, second] = draft.operations;
   it.each([
     ["unknown action", { action: "other" }],

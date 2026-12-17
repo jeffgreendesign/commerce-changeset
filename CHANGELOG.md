@@ -28,6 +28,7 @@ All notable changes to this project will be documented in this file.
 
 ### Chores
 
+- Cover signed judge session routing and receipt IDs across separate demo instances without mutating shared scenarios.
 - Test live SKU parsing, single-column writes, product creation identity and duplicate bulk targets before approval.
 - Cover policy facts, no-op filtering, risk labels, rollback ordering, result matching and the fractional escalation threshold.
 - Test concurrent CIBA bindings, writer dispatch, draft validation and demo isolation with mocked services.
