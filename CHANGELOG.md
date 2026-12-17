@@ -33,6 +33,7 @@ All notable changes to this project will be documented in this file.
 - Move the Vitest config to `vitest.config.mts` and resolve the `@` alias from `import.meta.url`. Vite 8 warned that the `.ts` config used ESM syntax in a file loaded as CommonJS.
 - Add `fast-check` devDependency for property-based regression tests under `__tests__/properties/`
 - Add property-based regression tests for `lib/price.ts` (`b24a8f4`) and `components/changeset/diff-view.tsx` (`06b09cd`, `6e0d87c`)
+- Add property-based regression tests for `proxy.ts`, judges HMAC auth, demo session isolation, `resolveAppBaseUrl`, and `apiError` (`2f062bf`, `206dc38`, `5c266c3`, `a791a0b`, `914a823`, `d0c959e`, `c98744b`, `59000d5`, `c29ec09`, `be2c8cf`, `6d42e57`)
 
 ### Content
 
