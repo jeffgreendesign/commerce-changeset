@@ -14,31 +14,19 @@
  */
 
 import type { ExtendedVoiceSessionLog, SpeechPace } from "./types";
+import { appendSheetRow, fetchSheetRows } from "@/lib/sheets";
 
-const SHEET_NAME = "Voice Sessions";
-
-function getSheetId(): string {
-  const sheetId = process.env.GOOGLE_SHEET_ID;
-  if (!sheetId) throw new Error("GOOGLE_SHEET_ID env var is not set");
-  return sheetId;
-}
+const SHEET_RANGE = "Voice Sessions!A:O";
 
 /**
  * Append a voice session log to the Google Sheets "Voice Sessions" tab.
- *
- * Uses the `:append` endpoint — no need to know the next empty row.
  */
 export async function appendSessionToSheet(
   log: ExtendedVoiceSessionLog,
   accessToken: string
 ): Promise<void> {
-  const sheetId = getSheetId();
-  const range = `${SHEET_NAME}!A:O`;
-  const url =
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}:append` +
-    `?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
-
-  const values = [
+  await appendSheetRow(
+    SHEET_RANGE,
     [
       log.userId,
       log.sessionId,
@@ -56,21 +44,8 @@ export async function appendSessionToSheet(
       log.peakStressLevel,
       log.model,
     ],
-  ];
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ values }),
-  });
-
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API append ${res.status}: ${body}`);
-  }
+    accessToken,
+  );
 }
 
 /**
@@ -90,21 +65,7 @@ export async function readUserSessionsFromSheet(
 async function readAllSessionsFromSheet(
   accessToken: string
 ): Promise<ExtendedVoiceSessionLog[]> {
-  const sheetId = getSheetId();
-  const range = `${SHEET_NAME}!A:O`;
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`;
-
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API GET ${res.status}: ${body}`);
-  }
-
-  const data: { values?: string[][] } = await res.json();
-  const rows = data.values ?? [];
+  const rows = await fetchSheetRows(SHEET_RANGE, accessToken);
 
   // Skip header row (if present)
   const dataRows = rows.length > 0 && rows[0][0] === "userId" ? rows.slice(1) : rows;

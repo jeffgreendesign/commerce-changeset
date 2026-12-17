@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ### Refactoring
 
+- Consolidate duplicated Google Sheets REST helpers into `lib/sheets.ts`, unify `PipelinePhase` type across dashboard/workspace components, reuse `lib/price.ts` in product views, and deduplicate Token Vault / refresh-token API error responses in `lib/api-error.ts`
 - Prune unused shadcn UI component (`components/ui/textarea.tsx`), unused shadcn sub-exports across `components/ui/*`, and unused CSS rules/tokens in `app/globals.css`
 - Remove commented-out Gemini voice sidecar block, dead sidecar handler/state (resolving 2 ESLint warnings), unused voice/demo/skeleton/API-error helpers (`aggregateMetrics`, `parseAffectiveEvent`, `classifyPace`, `ReadResultSkeleton`, `MOCK_SESSION`, `MOCK_LAUNCHES`, dead `demoAffect` state in `VoiceProvider`), and internal-only exports
 - Remove unreachable dashboard `Inspector` drawer (`components/dashboard/inspector.tsx`) and dead inspector/context plumbing from `LayoutShell`, unused demo components (`mock-ciba-approval.tsx`, `demo-suggestion-chips.tsx`), and deprecated spike route `/api/spike/connect-google` (replaced by `/api/auth/connect-google`)

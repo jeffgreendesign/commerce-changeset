@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { formatPrice as formatUsd, parsePrice } from "@/lib/price";
 import type { RepetitionSignal, ConfirmationRow } from "@/lib/voice/types";
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -203,7 +204,6 @@ export function BulkSuggestionCard({
 
 function formatPrice(value: string | number): string {
   if (value === "N/A" || value === "") return "—";
-  const num = Number(value);
-  if (isNaN(num)) return String(value);
-  return `$${num.toFixed(2)}`;
+  const num = parsePrice(value);
+  return num === null ? String(value) : formatUsd(num);
 }

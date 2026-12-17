@@ -14,6 +14,7 @@ import {
 import { z } from "zod/v4";
 
 import type { Operation, OperationResult } from "@/lib/changeset/types";
+import { appendSheetRow, fetchSheetRows, updateSheetCell } from "@/lib/sheets";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -35,74 +36,14 @@ const ACTION_COLUMN: Record<string, string> = {
 
 // ── Google Sheets helpers ────────────────────────────────────────────
 
-function getSheetId(): string {
-  const sheetId = process.env.GOOGLE_SHEET_ID;
-  if (!sheetId) {
-    throw new Error("GOOGLE_SHEET_ID env var is not set");
-  }
-  return sheetId;
-}
+const fetchSheet = (range: string) =>
+  fetchSheetRows(range, getAccessTokenFromTokenVault());
 
-/** Read a range from the sheet (used for SKU row lookup). */
-async function fetchSheet(range: string): Promise<string[][]> {
-  const accessToken = getAccessTokenFromTokenVault();
-  const sheetId = getSheetId();
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`;
+const updateSheet = (range: string, value: string) =>
+  updateSheetCell(range, value, getAccessTokenFromTokenVault());
 
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API GET ${res.status}: ${body}`);
-  }
-  const data: { values?: string[][] } = await res.json();
-  return data.values ?? [];
-}
-
-/** Write a single value to a cell via the Sheets values.update API. */
-async function updateSheet(range: string, value: string): Promise<void> {
-  const accessToken = getAccessTokenFromTokenVault();
-  const sheetId = getSheetId();
-  const url =
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}` +
-    `?valueInputOption=USER_ENTERED`;
-
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ range, values: [[value]] }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API PUT ${res.status}: ${body}`);
-  }
-}
-
-/** Append a row to a sheet via the Sheets values.append API. */
-async function appendSheet(range: string, row: (string | number | boolean)[]): Promise<void> {
-  const accessToken = getAccessTokenFromTokenVault();
-  const sheetId = getSheetId();
-  const url =
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}:append` +
-    `?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ range, values: [row] }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API APPEND ${res.status}: ${body}`);
-  }
-}
+const appendSheet = (range: string, row: (string | number | boolean)[]) =>
+  appendSheetRow(range, row, getAccessTokenFromTokenVault());
 
 // ── SKU helpers ──────────────────────────────────────────────────────
 
