@@ -36,6 +36,7 @@ All notable changes to this project will be documented in this file.
 - Add property-based regression tests for `lib/price.ts` (`b24a8f4`) and `components/changeset/diff-view.tsx` (`06b09cd`, `6e0d87c`)
 - Add property-based regression tests for `proxy.ts`, judges HMAC auth, demo session isolation, `resolveAppBaseUrl`, and `apiError` (`2f062bf`, `206dc38`, `5c266c3`, `a791a0b`, `914a823`, `d0c959e`, `c98744b`, `59000d5`, `c29ec09`, `be2c8cf`, `6d42e57`)
 - Add property-based regression tests for policy engine, changeset builder, CIBA binding message, rollback builder, and executor verification (`117761c`, `56d0e22`, `5ae7038`, `1e5fe4e`, `e350a54`, `e5aa279`, `6cb11e8`)
+- Add property-based regression tests for writer validation/formula-injection escaping and notifier HTML/MIME sanitization (`7d3b8a3`, `533b196`, `4e64e02`, `a980f1f`, `bafc369`)
 
 ### Content
 

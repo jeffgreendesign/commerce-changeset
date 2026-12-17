@@ -136,14 +136,14 @@ async function skuExists(sku: string): Promise<boolean> {
 // ── Validation helpers ──────────────────────────────────────────────
 
 /** Validate SKU format (STR-NNN). */
-function validateSkuFormat(sku: string): void {
+export function validateSkuFormat(sku: string): void {
   if (!/^STR-\d{3}$/.test(sku)) {
     throw new Error(`Invalid SKU format "${sku}". Expected STR-NNN (e.g., STR-010).`);
   }
 }
 
 /** Validate a price value is a finite non-negative number. */
-function validatePrice(value: string | number | boolean, label: string): void {
+export function validatePrice(value: string | number | boolean, label: string): void {
   if (typeof value === "boolean") {
     throw new Error(`Invalid ${label}: "${value}". Must be a non-negative number, not a boolean.`);
   }
@@ -154,7 +154,7 @@ function validatePrice(value: string | number | boolean, label: string): void {
 }
 
 /** Validate promo status is TRUE or FALSE. */
-function validatePromoStatus(value: string): void {
+export function validatePromoStatus(value: string): void {
   const upper = value.toUpperCase();
   if (upper !== "TRUE" && upper !== "FALSE") {
     throw new Error(`Invalid Promo Active value: "${value}". Must be TRUE or FALSE.`);
@@ -162,7 +162,7 @@ function validatePromoStatus(value: string): void {
 }
 
 /** Validate image URL is empty or syntactically valid. */
-function validateImageUrl(value: string): void {
+export function validateImageUrl(value: string): void {
   if (value === "") return;
   try {
     new URL(value);
@@ -173,7 +173,7 @@ function validateImageUrl(value: string): void {
 
 /** Validate inventory flag is a known status. */
 const VALID_INVENTORY_FLAGS = ["in_stock", "low_stock", "out_of_stock", "discontinued", "pre_order"];
-function validateInventoryFlag(value: string): void {
+export function validateInventoryFlag(value: string): void {
   if (!VALID_INVENTORY_FLAGS.includes(value.toLowerCase())) {
     throw new Error(
       `Invalid inventory flag: "${value}". Allowed values: ${VALID_INVENTORY_FLAGS.join(", ")}.`
@@ -186,14 +186,14 @@ function validateInventoryFlag(value: string): void {
  * USER_ENTERED mode interprets leading =, +, -, @, tab, CR, LF as formulas.
  * Prefixing with a single quote forces Sheets to treat the cell as plain text.
  */
-function escapeSheetValue(value: string): string {
+export function escapeSheetValue(value: string): string {
   if (value.length > 0 && /^[=+\-@\t\r\n]/.test(value)) {
     return `'${value}`;
   }
   return value;
 }
 
-const ALLOWED_PRODUCT_FIELDS = new Set([
+export const ALLOWED_PRODUCT_FIELDS = new Set([
   "SKU", "Name", "Category", "Base Price", "Promo Price", "Promo Active", "Inventory", "Image URL",
 ]);
 

@@ -28,7 +28,7 @@ export interface NotifierAgentResult {
 
 // ── HTML escaping ────────────────────────────────────────────────────
 
-function escapeHtml(str: string): string {
+export function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -54,7 +54,7 @@ function tierLabel(tier: number): string {
   }
 }
 
-function buildNotificationEmail(
+export function buildNotificationEmail(
   changeSet: ChangeSet,
   receipt: ExecutionReceipt,
   recipientEmail: string
@@ -146,7 +146,7 @@ function buildNotificationEmail(
 
 // ── Receipt email builder ────────────────────────────────────────────
 
-function buildReceiptEmail(
+export function buildReceiptEmail(
   receipt: ExecutionReceipt,
   recipientEmail: string
 ): { to: string; subject: string; htmlBody: string } {
@@ -246,7 +246,7 @@ function buildReceiptEmail(
 
 // ── Gmail API helper ─────────────────────────────────────────────────
 
-function sanitizeHeader(value: string): string {
+export function sanitizeHeader(value: string): string {
   return value.replace(/[\r\n\0]/g, "");
 }
 
