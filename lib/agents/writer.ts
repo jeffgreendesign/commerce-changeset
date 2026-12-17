@@ -14,6 +14,7 @@ import {
 import { z } from "zod/v4";
 
 import type { Operation, OperationResult } from "@/lib/changeset/types";
+import { appendSheetRow, fetchSheetRows, updateSheetCell } from "@/lib/sheets";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ export interface WriterAgentResult {
 // E=Promo Price, F=Promo Active, G=Inventory, H=Image URL
 
 const ACTION_COLUMN: Record<string, string> = {
+  update_base_price: "D",
   update_price: "E",
   set_promo_status: "F",
   update_inventory_flag: "G",
@@ -35,74 +37,14 @@ const ACTION_COLUMN: Record<string, string> = {
 
 // ── Google Sheets helpers ────────────────────────────────────────────
 
-function getSheetId(): string {
-  const sheetId = process.env.GOOGLE_SHEET_ID;
-  if (!sheetId) {
-    throw new Error("GOOGLE_SHEET_ID env var is not set");
-  }
-  return sheetId;
-}
+const fetchSheet = (range: string) =>
+  fetchSheetRows(range, getAccessTokenFromTokenVault());
 
-/** Read a range from the sheet (used for SKU row lookup). */
-async function fetchSheet(range: string): Promise<string[][]> {
-  const accessToken = getAccessTokenFromTokenVault();
-  const sheetId = getSheetId();
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`;
+const updateSheet = (range: string, value: string) =>
+  updateSheetCell(range, value, getAccessTokenFromTokenVault());
 
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API GET ${res.status}: ${body}`);
-  }
-  const data: { values?: string[][] } = await res.json();
-  return data.values ?? [];
-}
-
-/** Write a single value to a cell via the Sheets values.update API. */
-async function updateSheet(range: string, value: string): Promise<void> {
-  const accessToken = getAccessTokenFromTokenVault();
-  const sheetId = getSheetId();
-  const url =
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}` +
-    `?valueInputOption=USER_ENTERED`;
-
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ range, values: [[value]] }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API PUT ${res.status}: ${body}`);
-  }
-}
-
-/** Append a row to a sheet via the Sheets values.append API. */
-async function appendSheet(range: string, row: (string | number | boolean)[]): Promise<void> {
-  const accessToken = getAccessTokenFromTokenVault();
-  const sheetId = getSheetId();
-  const url =
-    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}:append` +
-    `?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ range, values: [row] }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Google Sheets API APPEND ${res.status}: ${body}`);
-  }
-}
+const appendSheet = (range: string, row: (string | number | boolean)[]) =>
+  appendSheetRow(range, row, getAccessTokenFromTokenVault());
 
 // ── SKU helpers ──────────────────────────────────────────────────────
 
@@ -136,14 +78,14 @@ async function skuExists(sku: string): Promise<boolean> {
 // ── Validation helpers ──────────────────────────────────────────────
 
 /** Validate SKU format (STR-NNN). */
-function validateSkuFormat(sku: string): void {
+export function validateSkuFormat(sku: string): void {
   if (!/^STR-\d{3}$/.test(sku)) {
     throw new Error(`Invalid SKU format "${sku}". Expected STR-NNN (e.g., STR-010).`);
   }
 }
 
 /** Validate a price value is a finite non-negative number. */
-function validatePrice(value: string | number | boolean, label: string): void {
+export function validatePrice(value: string | number | boolean, label: string): void {
   if (typeof value === "boolean") {
     throw new Error(`Invalid ${label}: "${value}". Must be a non-negative number, not a boolean.`);
   }
@@ -154,7 +96,7 @@ function validatePrice(value: string | number | boolean, label: string): void {
 }
 
 /** Validate promo status is TRUE or FALSE. */
-function validatePromoStatus(value: string): void {
+export function validatePromoStatus(value: string): void {
   const upper = value.toUpperCase();
   if (upper !== "TRUE" && upper !== "FALSE") {
     throw new Error(`Invalid Promo Active value: "${value}". Must be TRUE or FALSE.`);
@@ -162,7 +104,7 @@ function validatePromoStatus(value: string): void {
 }
 
 /** Validate image URL is empty or syntactically valid. */
-function validateImageUrl(value: string): void {
+export function validateImageUrl(value: string): void {
   if (value === "") return;
   try {
     new URL(value);
@@ -173,7 +115,7 @@ function validateImageUrl(value: string): void {
 
 /** Validate inventory flag is a known status. */
 const VALID_INVENTORY_FLAGS = ["in_stock", "low_stock", "out_of_stock", "discontinued", "pre_order"];
-function validateInventoryFlag(value: string): void {
+export function validateInventoryFlag(value: string): void {
   if (!VALID_INVENTORY_FLAGS.includes(value.toLowerCase())) {
     throw new Error(
       `Invalid inventory flag: "${value}". Allowed values: ${VALID_INVENTORY_FLAGS.join(", ")}.`
@@ -186,14 +128,14 @@ function validateInventoryFlag(value: string): void {
  * USER_ENTERED mode interprets leading =, +, -, @, tab, CR, LF as formulas.
  * Prefixing with a single quote forces Sheets to treat the cell as plain text.
  */
-function escapeSheetValue(value: string): string {
+export function escapeSheetValue(value: string): string {
   if (value.length > 0 && /^[=+\-@\t\r\n]/.test(value)) {
     return `'${value}`;
   }
   return value;
 }
 
-const ALLOWED_PRODUCT_FIELDS = new Set([
+export const ALLOWED_PRODUCT_FIELDS = new Set([
   "SKU", "Name", "Category", "Base Price", "Promo Price", "Promo Active", "Inventory", "Image URL",
 ]);
 
@@ -299,7 +241,12 @@ async function executeOperation(op: Operation): Promise<OperationResult> {
     }
 
     // Per-action validation guardrails
-    if (op.action === "update_price") {
+    if (op.action === "update_base_price") {
+      validatePrice(diff.after, "Base Price");
+      if (Number(String(diff.after).trim()) <= 0) {
+        throw new Error(`Base Price must be greater than 0. Got: ${diff.after}`);
+      }
+    } else if (op.action === "update_price") {
       validatePrice(diff.after, "Promo Price");
     } else if (op.action === "set_promo_status") {
       validatePromoStatus(String(diff.after));

@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod/v4";
 
 import { auth0 } from "@/lib/auth0";
-import { apiError, BAD_REQUEST, GOOGLE_CONNECTION_REQUIRED, MISSING_REFRESH_TOKEN, UNAUTHORIZED } from "@/lib/api-error";
+import { apiError, BAD_REQUEST, googleConnectionRequiredError, missingRefreshTokenError, UNAUTHORIZED } from "@/lib/api-error";
 import { setAIContext } from "@auth0/ai-vercel";
 import { TokenVaultInterrupt } from "@auth0/ai/interrupts";
 import { runOrchestratorAgent } from "@/lib/agents/orchestrator";
@@ -18,13 +18,14 @@ import { isDemoSession } from "@/lib/demo/config.server";
 import { matchScenario } from "@/lib/demo/classifier";
 import { DEMO_SUGGESTIONS } from "@/lib/demo/scenarios";
 import { buildMockReaderText } from "@/lib/demo/mock-data";
+import { buildDemoPriceChange, splitDemoMessage } from "@/lib/demo/price-intent";
 
 const RequestBody = z.object({
   message: z.string().min(1).max(2000),
 });
 
 export async function POST(request: Request) {
-  // ── Demo mode: classifier → pre-built changeset ───────────────────
+  // ── Demo mode: price parser, then classifier → pre-built changeset ─
   if (await isDemoSession()) {
     const body: unknown = await request.json();
     const parsed = RequestBody.safeParse(body);
@@ -32,10 +33,29 @@ export async function POST(request: Request) {
       return apiError(BAD_REQUEST, "Invalid request", 400);
     }
 
-    // Simulate reader agent + orchestrator analysis delay
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    // The workspace appends "Selected products: ..." to the message. Match
+    // only what the user typed, or a selected product's name would pick the
+    // canned scenario that mentions it.
+    const { userText } = splitDemoMessage(parsed.data.message);
+    const delay = new Promise<void>((resolve) => setTimeout(resolve, 1500));
 
-    const scenario = await matchScenario(parsed.data.message);
+    // Explicit "set the price to $X" requests get a real changeset instead
+    // of the closest canned scenario (a 20% promo discount).
+    const priceChange = await buildDemoPriceChange(parsed.data.message);
+    if (priceChange) {
+      await delay;
+      if (priceChange.kind === "clarify") {
+        return NextResponse.json({ changeSet: null, reasoning: priceChange.reasoning });
+      }
+      return NextResponse.json({
+        changeSet: priceChange.changeSet,
+        reasoning: priceChange.reasoning,
+        readerText: priceChange.readerText,
+      });
+    }
+
+    // Keep the demo analysis step visible without adding its duration to a slow match.
+    const [scenario] = await Promise.all([matchScenario(userText), delay]);
     if (!scenario) {
       return NextResponse.json({
         changeSet: null,
@@ -65,11 +85,7 @@ export async function POST(request: Request) {
 
   const refreshToken = session.tokenSet.refreshToken;
   if (!refreshToken) {
-    return apiError(
-      MISSING_REFRESH_TOKEN,
-      "Session has no refresh token. Re-login with offline_access scope.",
-      403,
-    );
+    return missingRefreshTokenError();
   }
 
   setAIContext({ threadID: `orchestrator-${crypto.randomUUID()}` });
@@ -87,13 +103,7 @@ export async function POST(request: Request) {
     return NextResponse.json(result);
   } catch (err) {
     if (err instanceof TokenVaultInterrupt) {
-      console.error("[orchestrator] Token Vault interrupt — Google account not connected");
-      return apiError(
-        GOOGLE_CONNECTION_REQUIRED,
-        "Connect your Google account before using this feature. " +
-          "Visit /api/auth/connect-google to link your account.",
-        403,
-      );
+      return googleConnectionRequiredError("orchestrator");
     }
     console.error("[orchestrator] Unhandled error:", err);
     throw err;

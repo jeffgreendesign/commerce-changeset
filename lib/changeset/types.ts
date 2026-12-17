@@ -75,7 +75,7 @@ export type ChangeSetStatus =
 
 // ── Approval types (populated after CIBA + RAR approval) ────────────
 
-export interface AuthorizationDetail {
+interface AuthorizationDetail {
   type: "commerce_changeset";
   operations: {
     action: string;

@@ -35,7 +35,7 @@ const TimelineEntrySchema = z.object({
 
 // ── Internal helpers ─────────────────────────────────────────────────
 
-function cappedAppend(prev: TimelineEntry[], entry: TimelineEntry): TimelineEntry[] {
+export function cappedAppend(prev: TimelineEntry[], entry: TimelineEntry): TimelineEntry[] {
   const next = [...prev, entry];
   return next.length > MAX_ENTRIES ? next.slice(-MAX_ENTRIES) : next;
 }

@@ -83,7 +83,6 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --accent-teal: oklch(0.72 0.20 185);
-  --approve-glow: oklch(0.596 0.145 163.2);
   --glow-indigo: oklch(0.7 0.15 264);
   --glow-teal: oklch(0.7 0.15 145);
   --glow-magenta: oklch(0.7 0.15 330);
@@ -96,7 +95,6 @@
   --tv-text-muted: oklch(0.65 0.14 264 / 70%);
   --tv-accent: oklch(0.59 0.18 264);
   --tv-divide: oklch(0.92 0.04 264);
-  --glow-cyan: oklch(0.7 0.15 185);
   --glow-warm: oklch(0.7 0.2 25);
   --shine-white: oklch(1 0 0);
   --radius: 0.625rem;
@@ -112,7 +110,6 @@
 
 .dark {
   --accent-teal: oklch(0.75 0.20 185);
-  --approve-glow: oklch(0.65 0.17 163.2);
   --glow-indigo: oklch(0.65 0.18 264);
   --glow-teal: oklch(0.65 0.18 145);
   --glow-magenta: oklch(0.65 0.18 330);
@@ -125,7 +122,6 @@
   --tv-text-muted: oklch(0.59 0.18 264);
   --tv-accent: oklch(0.59 0.18 264);
   --tv-divide: oklch(0.28 0.08 264 / 40%);
-  --glow-cyan: oklch(0.65 0.18 185);
   --glow-warm: oklch(0.65 0.22 25);
   --shine-white: oklch(1 0 0);
   --background: oklch(0.145 0 0);
@@ -313,29 +309,6 @@
 }
 :is(.dark) :is(.animate-cta-pulse, .animate-mic-prismatic)::after {
   opacity: 0.5;
-}
-
-.animate-cta-pulse-approve {
-  position: relative;
-  isolation: isolate;
-}
-.animate-cta-pulse-approve::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--gradient-angle),
-    var(--approve-glow) 0%,
-    var(--glow-teal) 33%,
-    var(--approve-glow) 66%,
-    var(--glow-cyan) 100%
-  );
-  filter: blur(5px);
-  opacity: 0.6;
-  z-index: -1;
-  animation: gradient-rotate 3s linear infinite;
-  pointer-events: none;
 }
 
 /* ── Mic active ring (warm prismatic pulse) ──────────────────────────── */
@@ -566,7 +539,6 @@
     animation: none;
   }
   .animate-cta-pulse::after,
-  .animate-cta-pulse-approve::after,
   .animate-mic-prismatic::after,
   :is(.dark) :is(.animate-cta-pulse, .animate-mic-prismatic)::after {
     animation: none;
@@ -696,12 +668,6 @@
   }
   .pb-safe {
     padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  }
-  .pl-safe {
-    padding-left: env(safe-area-inset-left, 0px);
-  }
-  .pr-safe {
-    padding-right: env(safe-area-inset-right, 0px);
   }
   .px-safe {
     padding-left: env(safe-area-inset-left, 0px);
@@ -972,14 +938,6 @@
 
 /* ── Diff overlay on tiles (Phase 2: Changeset Materialization) ───── */
 
-.tile-diff-overlay {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 10;
-}
-
 .tile-price-old {
   text-decoration: line-through;
   opacity: 0.4;
@@ -1050,19 +1008,4 @@
 }
 .intent-suggestion:hover {
   background: var(--accent);
-}
-
-/* ── Promo timeline bar ───────────────────────────────────────────── */
-
-.promo-timeline {
-  height: 3px;
-  border-radius: 1.5px;
-  background: var(--muted);
-  position: relative;
-}
-.promo-timeline-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: oklch(0.65 0.15 145);
-  transition: width 0.5s ease;
 }

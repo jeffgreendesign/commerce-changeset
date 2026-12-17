@@ -52,23 +52,16 @@ export async function POST() {
   const expireTime = new Date(Date.now() + sessionMinutes * 60_000).toISOString();
   const newSessionExpireTime = new Date(Date.now() + 60_000).toISOString();
 
-  /**
-   * Bind each token to the model it is meant to open.
-   *
-   * An ephemeral token with no `liveConnectConstraints` does not restrict the
-   * session at all — the client's setup frame picks the model, so a leaked
-   * token could be redeemed against any Live API model on our quota. Binding
-   * the model closes that. The rest of the session config is deliberately left
-   * unconstrained: locking it means mirroring `buildPrimarySDKConfig()` here,
-   * and a mismatch fails the connection rather than degrading, so that is a
-   * separate change that needs a live voice session to validate.
-   */
+  // With liveConnectConstraints, omitting lockAdditionalFields locks the
+  // entire setup, overriding the client's AUDIO request with default TEXT
+  // (close code 1007). An empty list locks only the specified model.
   const tokenConfigFor = (model: string) => ({
     config: {
       uses: 1,
       expireTime,
       newSessionExpireTime,
       liveConnectConstraints: { model },
+      lockAdditionalFields: [],
     },
   });
 

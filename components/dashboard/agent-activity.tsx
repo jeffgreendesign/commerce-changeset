@@ -1,21 +1,12 @@
 import { AgentTraceCard, type AgentTraceData } from "./agent-trace-card";
 import { cn } from "@/lib/utils";
 import type { OperationResult } from "@/lib/changeset/types";
+import type { PipelinePhase } from "@/lib/pipeline-phase";
 
 // ── Types ────────────────────────────────────────────────────────────
 
-type ChatPhase =
-  | "idle"
-  | "loading"
-  | "draft"
-  | "executing"
-  | "rolling_back"
-  | "complete"
-  | "denied"
-  | "error";
-
 interface AgentActivityProps {
-  phase: ChatPhase;
+  phase: PipelinePhase;
   requiresCIBA: boolean;
   operationCount: number;
   /** Actual execution results — used to build accurate "complete" traces. */
@@ -25,7 +16,7 @@ interface AgentActivityProps {
 // ── Build simulated agent traces from phase ──────────────────────────
 
 function buildTraces(
-  phase: ChatPhase,
+  phase: PipelinePhase,
   requiresCIBA: boolean,
   operationCount: number,
   results?: OperationResult[],

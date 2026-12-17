@@ -49,7 +49,7 @@ function makeReceipt(
   const writerDelegation: AgentDelegation = {
     agent: "writer",
     actingOnBehalfOf: "auth0|demo-user-001",
-    toolsGranted: ["update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"],
+    toolsGranted: ["update_base_price", "update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"],
     contextReceived: "approved change set operations only",
     tokenExchangeId: `tv_exch_${crypto.randomUUID().slice(0, 8)}`,
     operationsPerformed: ops.map((o) => o.action),
@@ -166,7 +166,7 @@ function buildScenario1(): DemoScenario {
   return {
     id: "scenario-1",
     name: "Single product discount",
-    keywords: ["discount", "classic runner", "str-001", "20%", "promo", "single"],
+    keywords: ["discount", "20%", "promo", "single"],
     changeSet,
     reasoning:
       "Applying a 20% discount to Classic Runner (STR-001) requires two operations: toggle promo status to active, then set the promo price to $103.99 (20% off $129.99).",
@@ -559,7 +559,7 @@ function buildScenario5(): DemoScenario {
   return {
     id: "scenario-5",
     name: "Inventory management",
-    keywords: ["inventory", "stock", "restock", "out of stock", "pre_order", "mark as", "trail blazer", "str-002"],
+    keywords: ["inventory", "stock", "restock", "out of stock", "pre_order", "mark as"],
     changeSet,
     reasoning:
       "Trail Blazer (STR-002) is currently out of stock. Updating inventory status to in_stock to reflect restocked inventory.",
@@ -667,7 +667,7 @@ function buildScenario6(): DemoScenario {
   return {
     id: "scenario-6",
     name: "Deep discount with proactive warnings",
-    keywords: ["clearance", "steep discount", "90%", "velocity", "str-013", "aggressive", "velocity racer"],
+    keywords: ["clearance", "steep discount", "90%", "aggressive"],
     changeSet,
     reasoning:
       "Applying 90% clearance to Velocity Racer (STR-013) sets promo price to $22.00 on a $219.99 base. This breaches the 15% margin floor and triggers a large-discount warning. The policy escalates to BULK tier due to the >25% price change.",

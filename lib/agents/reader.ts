@@ -12,6 +12,7 @@ import {
 import { z } from "zod/v4";
 
 import { READER_MODEL } from "@/lib/agents/models";
+import { fetchSheetRows } from "@/lib/sheets";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -28,25 +29,9 @@ interface SheetData {
 
 // ── Google Sheets helper ─────────────────────────────────────────────
 
-function fetchSheet(range: string): Promise<SheetData> {
-  const accessToken = getAccessTokenFromTokenVault();
-  const sheetId = process.env.GOOGLE_SHEET_ID;
-  if (!sheetId) {
-    throw new Error("GOOGLE_SHEET_ID env var is not set");
-  }
-
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${encodeURIComponent(range)}`;
-  return fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  }).then(async (res) => {
-    if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`Google Sheets API ${res.status}: ${body}`);
-    }
-    const data: { values?: string[][] } = await res.json();
-    const [headers, ...rows] = data.values ?? [];
-    return { headers: headers ?? [], rows };
-  });
+async function fetchSheet(range: string): Promise<SheetData> {
+  const [headers, ...rows] = await fetchSheetRows(range, getAccessTokenFromTokenVault());
+  return { headers: headers ?? [], rows };
 }
 
 /** Convert sheet rows to an array of keyed objects using the header row. */

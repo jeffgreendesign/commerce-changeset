@@ -5,7 +5,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PromptInputBar } from "@/components/dashboard/prompt-input-bar";
 import {
   Table,
   TableHeader,
@@ -25,7 +25,6 @@ import { CIBAApprovalGate } from "@/components/dashboard/ciba-approval-gate";
 import { AgentActivity } from "@/components/dashboard/agent-activity";
 import { IntentCards } from "@/components/dashboard/intent-cards";
 import { CommandPalette } from "@/components/dashboard/command-palette";
-import { VoiceControls } from "@/components/dashboard/voice-controls";
 import { BulkSuggestionCard } from "@/components/dashboard/bulk-suggestion-card";
 import { ProactiveIssuesCard } from "@/components/dashboard/proactive-issues-card";
 import { useLayout } from "@/components/dashboard/layout-shell";
@@ -37,7 +36,6 @@ const DemoAnnotation = dynamic(() => import("@/components/demo/demo-annotation")
 const DemoInsightBar = dynamic(() => import("@/components/demo/demo-insight-bar").then(m => ({ default: m.DemoInsightBar })), { ssr: false });
 const TokenVaultActivity = dynamic(() => import("@/components/demo/token-vault-activity").then(m => ({ default: m.TokenVaultActivity })), { ssr: false });
 import { useKeyboardShortcuts } from "@/lib/hooks/use-keyboard-shortcuts";
-import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import { useVoice, type ViewToolHandler } from "@/components/dashboard/voice-provider";
 import type { ChangeSet } from "@/lib/changeset/types";
 import type { ExecuteChangeSetResult } from "@/lib/changeset/executor";
@@ -272,7 +270,6 @@ export function Chat({ chatId }: ChatProps) {
   } = voice;
   const sessionTitleRef = useRef<string | undefined>(restoredSession?.title);
   const createdAtRef = useRef<number | undefined>(restoredSession?.createdAt);
-  const isMobile = useIsMobile();
 
   // Headers for API fetch calls — includes demo signal when in demo/judge mode
   const fetchHeaders = useMemo(() => {
@@ -931,8 +928,6 @@ export function Chat({ chatId }: ChatProps) {
     },
   });
 
-  const showMobileVoiceDock = isMobile && (voiceActive || voice.voiceConnecting);
-
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Command Palette (Cmd+K) */}
@@ -1254,71 +1249,16 @@ export function Chat({ chatId }: ChatProps) {
       {/* Demo insight bar — phase-aware one-liner above input/voice dock */}
       {isDemo && <DemoInsightBar phase={phase} />}
 
-      {/* Mobile voice dock — immersive bottom panel (must be last element) */}
-      {showMobileVoiceDock && (
-        <VoiceControls
-          isActive={voiceActive}
-          emotionalState={voice.emotionalState}
-          stressLevel={voice.stressLevel}
-          inputLevel={voice.inputLevel}
-          connectionState={voice.connectionState}
-          isSpeaking={voice.isSpeaking}
-          sidecarStatus={voice.sidecarStatus}
-          disabled={isBusy}
-          volume={voice.volume}
-          onVolumeChange={voice.setVolume}
-          onActivate={handleVoiceActivate}
-          onDeactivate={handleVoiceDeactivate}
-          mobile
-          phase={phase}
-          isDemo={isDemo}
-        />
-      )}
-
-      {/* Input bar — hidden when mobile voice dock is active */}
-      {!showMobileVoiceDock && (
-        <div className="glass-elevated input-glow border-t px-4 pt-4 pb-safe sm:px-6 lg:px-8">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSubmit();
-            }}
-            className="mx-auto max-w-4xl flex gap-2 sm:gap-3"
-          >
-            <Input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={voiceActive ? "Listening... or type here" : "Describe a commerce change..."}
-              disabled={isBusy}
-              className="flex-1"
-            />
-            <VoiceControls
-              isActive={voiceActive}
-              emotionalState={voice.emotionalState}
-              stressLevel={voice.stressLevel}
-              inputLevel={voice.inputLevel}
-              connectionState={voice.connectionState}
-              isSpeaking={voice.isSpeaking}
-              sidecarStatus={voice.sidecarStatus}
-              disabled={isBusy}
-              volume={voice.volume}
-              onVolumeChange={voice.setVolume}
-              onActivate={handleVoiceActivate}
-              onDeactivate={handleVoiceDeactivate}
-              phase={phase}
-              isDemo={isDemo}
-            />
-            <Button
-              type="submit"
-              disabled={!input.trim() || isBusy}
-              className="min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9"
-            >
-              <span className="hidden sm:inline">Send</span>
-              <span className="sm:hidden">Go</span>
-            </Button>
-          </form>
-        </div>
-      )}
+      <PromptInputBar
+        value={input}
+        onChange={setInput}
+        onSubmit={handleSubmit}
+        placeholder={voiceActive ? "Listening... or type here" : "Describe a commerce change..."}
+        disabled={isBusy}
+        phase={phase}
+        onVoiceActivate={handleVoiceActivate}
+        onVoiceDeactivate={handleVoiceDeactivate}
+      />
     </div>
   );
 }

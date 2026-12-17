@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArchitectureDiagram } from "@/components/architecture-diagram";
+import { BlogPostLayout } from "@/components/blog-post-layout";
 
 export const metadata: Metadata = {
   title:
@@ -51,37 +52,12 @@ function TokenFlowDiagram() {
 
 export default function BlogPost() {
   return (
-    <article className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
-      {/* Back link */}
-      <Link
-        href="/blog"
-        className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-      >
-        &larr; Back to blog
-      </Link>
-
-      {/* Header */}
-      <header className="mt-6">
-        <h1 className="text-3xl font-bold leading-tight tracking-tight sm:text-4xl">
-          How We Use Auth0 for AI Agents
-        </h1>
-        <div className="mt-3 flex items-center gap-3 text-sm text-muted-foreground">
-          <time dateTime="2026-04-03">April 3, 2026</time>
-          <span aria-hidden="true">&middot;</span>
-          <span>6 min read</span>
-        </div>
-      </header>
-
-      {/* Hackathon callout */}
-      <div className="mt-8 rounded-lg border border-border bg-muted/50 px-4 py-3 text-sm">
-        <p>
-          <strong>Bonus Blog Post Submission</strong> &mdash;{" "}
-          <a href="https://authorizedtoact.devpost.com/" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">Authorized to Act: Auth0 for AI Agents</a>
-        </p>
-      </div>
-
-      {/* Content */}
-      <div className="mt-10 space-y-6 text-base leading-relaxed">
+    <BlogPostLayout
+      title="How We Use Auth0 for AI Agents"
+      dateTime="2026-04-03"
+      dateLabel="April 3, 2026"
+      readTime="6 min read"
+    >
 
         {/* Intro */}
         <p>
@@ -321,7 +297,6 @@ export default function BlogPost() {
           </Link>
           .
         </p>
-      </div>
-    </article>
+    </BlogPostLayout>
   );
 }

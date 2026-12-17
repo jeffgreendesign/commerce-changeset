@@ -2,6 +2,7 @@
 
 import { Fragment } from "react";
 import { cn } from "@/lib/utils";
+import type { PipelinePhase } from "@/lib/pipeline-phase";
 import {
   CheckIcon,
   CircleIcon,
@@ -11,7 +12,7 @@ import {
 
 // ── Pipeline step definitions ────────────────────────────────────────
 
-export type PipelineStepId =
+type PipelineStepId =
   | "gather"
   | "analyze"
   | "draft"
@@ -20,9 +21,9 @@ export type PipelineStepId =
   | "verify"
   | "done";
 
-export type StepStatus = "pending" | "active" | "completed" | "failed";
+type StepStatus = "pending" | "active" | "completed" | "failed";
 
-export interface PipelineStep {
+interface PipelineStep {
   id: PipelineStepId;
   label: string;
   status: StepStatus;
@@ -40,18 +41,8 @@ const STEP_LABELS: Record<PipelineStepId, string> = {
 
 // ── Map chat Phase → pipeline steps ──────────────────────────────────
 
-type ChatPhase =
-  | "idle"
-  | "loading"
-  | "draft"
-  | "executing"
-  | "rolling_back"
-  | "complete"
-  | "denied"
-  | "error";
-
-export function buildPipelineSteps(
-  phase: ChatPhase,
+function buildPipelineSteps(
+  phase: PipelinePhase,
   requiresCIBA: boolean,
 ): PipelineStep[] {
   const ids: PipelineStepId[] = requiresCIBA
@@ -67,10 +58,10 @@ export function buildPipelineSteps(
 
 function getStepStatus(
   step: PipelineStepId,
-  phase: ChatPhase,
+  phase: PipelinePhase,
   requiresCIBA: boolean,
 ): StepStatus {
-  const phaseOrder: Record<ChatPhase, number> = {
+  const phaseOrder: Record<PipelinePhase, number> = {
     idle: -1,
     loading: 1,
     draft: 2,
@@ -165,7 +156,7 @@ function Connector({ fromStatus }: { fromStatus: StepStatus }) {
 // ── Main component ───────────────────────────────────────────────────
 
 interface WorkflowPipelineProps {
-  phase: ChatPhase;
+  phase: PipelinePhase;
   requiresCIBA: boolean;
 }
 

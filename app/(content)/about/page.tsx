@@ -39,7 +39,7 @@ const agents = [
     description:
       "Executes approved operations against Google Sheets. Deterministic — no LLM involved. Loops over approved ops and calls the matching write tool.",
     tools:
-      "update_price, set_promo_status, update_inventory_flag, bulk_price_change, create_product",
+      "update_base_price, update_price, set_promo_status, update_inventory_flag, bulk_price_change, create_product",
     scope: "spreadsheets",
     scopeLabel: "Read-write",
     scopeColor:

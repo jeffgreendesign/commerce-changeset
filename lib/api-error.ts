@@ -24,3 +24,21 @@ export type ApiErrorCode =
 export function apiError(code: ApiErrorCode, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
 }
+
+export function missingRefreshTokenError() {
+  return apiError(
+    MISSING_REFRESH_TOKEN,
+    "Session has no refresh token. Re-login with offline_access scope.",
+    403,
+  );
+}
+
+export function googleConnectionRequiredError(tag: string) {
+  console.error(`[${tag}] Token Vault interrupt — Google account not connected`);
+  return apiError(
+    GOOGLE_CONNECTION_REQUIRED,
+    "Connect your Google account before using this feature. " +
+      "Visit /api/auth/connect-google to link your account.",
+    403,
+  );
+}

@@ -10,7 +10,7 @@
  * - "Error rate doubles after 45-minute sessions — consider shorter sessions."
  */
 
-import type { VoiceSessionLog, SessionPattern, SpeechPace } from "./types";
+import type { VoiceSessionLog, SessionPattern } from "./types";
 
 // ── In-memory hot cache ──────────────────────────────────────────────
 
@@ -63,22 +63,6 @@ export function detectPatterns(logs: VoiceSessionLog[]): SessionPattern | null {
   if (durationPattern) return durationPattern;
 
   return null;
-}
-
-/**
- * Classify the dominant speech pace from a stream of pace samples.
- */
-export function classifyPace(samples: SpeechPace[]): SpeechPace {
-  if (samples.length === 0) return "normal";
-
-  const counts = { fast: 0, normal: 0, slow: 0 };
-  for (const s of samples) {
-    counts[s]++;
-  }
-
-  if (counts.fast > counts.normal && counts.fast > counts.slow) return "fast";
-  if (counts.slow > counts.normal && counts.slow > counts.fast) return "slow";
-  return "normal";
 }
 
 /**

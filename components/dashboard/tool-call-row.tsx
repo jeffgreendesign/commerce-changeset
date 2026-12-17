@@ -10,7 +10,7 @@ import {
 
 // ── Types ────────────────────────────────────────────────────────────
 
-export type ToolCallStatus = "running" | "completed" | "failed" | "skipped";
+type ToolCallStatus = "running" | "completed" | "failed" | "skipped";
 
 export interface ToolCallData {
   name: string;

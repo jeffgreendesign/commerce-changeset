@@ -32,8 +32,6 @@ export interface ExecuteChangeSetResult {
   error?: { code: string; message: string };
 }
 
-export type { ExecutorCallbacks };
-
 // ── Verification ─────────────────────────────────────────────────────
 
 /** Extract the SKU prefix from an operation target (e.g. "STR-001" from "STR-001 Classic Runner"). */
@@ -43,6 +41,7 @@ function extractSku(target: string): string | undefined {
 
 /** Map action names to the header name in the Products sheet. */
 const ACTION_FIELD_MAP: Record<string, string> = {
+  update_base_price: "Base Price",
   update_price: "Promo Price",
   set_promo_status: "Promo Active",
   update_inventory_flag: "Inventory",
@@ -53,7 +52,7 @@ const ACTION_FIELD_MAP: Record<string, string> = {
  * Build verification checks by comparing expected diff values against
  * actual product state from the Reader Agent's tool results.
  */
-function buildVerificationChecks(
+export function buildVerificationChecks(
   writerOps: Operation[],
   readerToolResults: Array<{ toolName: string; result: unknown }>
 ): VerificationCheck[] {
@@ -203,7 +202,7 @@ async function buildExecutionReceipt(
       {
         agent: "writer",
         actingOnBehalfOf: userId,
-        toolsGranted: ["update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"],
+        toolsGranted: ["update_base_price", "update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"],
         contextReceived: "approved change set operations only",
         tokenExchangeId: `tv_exch_${crypto.randomUUID().slice(0, 8)}`,
         operationsPerformed: writerResults
@@ -238,7 +237,7 @@ async function buildExecutionReceipt(
 
 // ── Approval code → status mapping ───────────────────────────────────
 
-function mapApprovalCodeToStatus(code: string): ChangeSetStatus {
+export function mapApprovalCodeToStatus(code: string): ChangeSetStatus {
   if (code === "expired") return "expired";
   if (code === "access_denied") return "denied";
   return "draft";
@@ -262,7 +261,9 @@ export async function executeChangeSet(
   let cs: ChangeSet = { ...changeSet };
 
   const writerOps = cs.operations.filter((op) => op.agent === "writer");
-  const needsCIBA = cs.riskSummary.requiresCIBA && writerOps.length > 0;
+  // Drafts round-trip through the client. Only the actual write set
+  // determines whether we need a fresh approval.
+  const needsCIBA = writerOps.length > 0;
 
   // Step 1: Request CIBA approval (only when required)
   if (needsCIBA) {
@@ -305,7 +306,9 @@ export async function executeChangeSet(
   // Step 3: Execute writer operations
   cs = { ...cs, status: "executing" };
   callbacks?.onPhaseStart?.("writing", `Executing ${writerOps.length} write operations`);
-  const writerResult = await runWriterAgent(writerOps, refreshToken);
+  const writerResult = writerOps.length
+    ? await runWriterAgent(writerOps, refreshToken)
+    : { results: [], totalDuration: 0 };
 
   // Stream individual operation results via callbacks
   for (const result of writerResult.results) {

@@ -12,10 +12,11 @@ import {
   type ReactNode,
 } from "react";
 import { z } from "zod/v4";
-import type { ChangeSet, ChangeSetStatus, Operation, OperationDiff } from "@/lib/changeset/types";
+import type { ChangeSet, Operation, OperationDiff } from "@/lib/changeset/types";
 import type { ProactiveIssue } from "@/lib/voice/types";
 import { runProactiveChecks } from "@/lib/voice/proactive-insights";
 import { useLayout } from "@/components/dashboard/layout-shell";
+import type { PipelinePhase } from "@/lib/pipeline-phase";
 import {
   subscribeTimeline,
   getTimelineSnapshot,
@@ -52,10 +53,11 @@ const INVENTORY_LABELS: Record<string, string> = {
 export function inventoryLabel(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return value;
-  const label = INVENTORY_LABELS[trimmed];
-  if (label) return label;
+  if (Object.hasOwn(INVENTORY_LABELS, trimmed)) {
+    return INVENTORY_LABELS[trimmed];
+  }
   const num = Number(trimmed);
-  if (!Number.isNaN(num)) return `${num.toLocaleString()} units`;
+  if (Number.isFinite(num)) return `${num.toLocaleString()} units`;
   return value;
 }
 
@@ -67,15 +69,7 @@ export type WorkspacePhase =
   | "error";
 
 /** Phase values reported by the Chat component (superset of WorkspacePhase). */
-export type ChatActivityPhase =
-  | "idle"
-  | "loading"
-  | "draft"
-  | "executing"
-  | "rolling_back"
-  | "complete"
-  | "denied"
-  | "error";
+export type ChatActivityPhase = PipelinePhase;
 
 interface WorkspaceContextValue {
   products: Product[];
@@ -174,7 +168,13 @@ function resolveOrchestratorResponse(
 
 const ExecutorResponseSchema = z.object({
   changeSet: ChangeSetSchema,
-}).passthrough();
+  error: z.object({ message: z.string() }).optional(),
+});
+
+const ExecutionResultsSchema = z.array(z.object({
+  operationId: z.string().min(1),
+  status: z.enum(["success", "failure", "skipped"]),
+}));
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
@@ -187,7 +187,7 @@ export function useWorkspace() {
 
 // ── Extract products from tool results ──────────────────────────────
 
-function parseProductsFromToolResults(
+export function parseProductsFromToolResults(
   toolResults: Array<{ toolName: string; result: unknown }>,
 ): Product[] {
   const productResult = toolResults.find((tr) => tr.toolName === "get_products");
@@ -231,7 +231,7 @@ function parseProductsFromToolResults(
 /** Default column order when header heuristics fail to match. */
 const FALLBACK_COLUMN_ORDER = ["name", "sku", "price", "inventory", "promo", "category"];
 
-function parseProductsFromMarkdown(text: string): Product[] {
+export function parseProductsFromMarkdown(text: string): Product[] {
   const products: Product[] = [];
   const lines = text.split("\n");
 
@@ -388,26 +388,21 @@ function productsToRecords(products: Product[]): Record<string, string>[] {
   }));
 }
 
-/**
- * Return operations that succeeded according to execution results.
- * When results aren't provided (undefined/null), returns all operations
- * as a best-effort fallback. When results exist but none succeeded,
- * returns an empty array.
- */
-function filterSuccessfulOps(
-  operations: Operation[],
-  results: Array<{ status: string; operationId: string }> | undefined | null,
-): Operation[] {
-  if (!Array.isArray(results)) return operations;
-  const successIds = new Set(
-    results.filter((r) => r.status === "success").map((r) => r.operationId),
-  );
-  return operations.filter((op) => successIds.has(op.id));
+/** HTTP success also covers denied or expired approvals without writes. */
+export function successfulWrites(cs: ChangeSet): Operation[] | null {
+  if (cs.status !== "completed" && cs.status !== "partial_failure") return null;
+  const results = ExecutionResultsSchema.safeParse(cs.execution?.results);
+  if (!results.success) return null;
+  const statuses = new Map(results.data.map((r) => [r.operationId, r.status]));
+  const writers = cs.operations.filter((op) => op.agent === "writer");
+  if (statuses.size !== results.data.length || statuses.size !== writers.length ||
+      writers.some((op) => !statuses.has(op.id))) return null;
+  return writers.filter((op) => statuses.get(op.id) === "success");
 }
 
 // ── Apply diffs to products after execution ────────────────────────
 
-function applyDiffsToProducts(
+export function applyDiffsToProducts(
   products: Product[],
   operations: Operation[],
 ): Product[] {
@@ -512,15 +507,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       draftChangeset &&
       draftChangeset.execution?.receipt &&
       (draftChangeset.status === "completed" ||
-        draftChangeset.status === "partial_failure" ||
-        draftChangeset.status === "executing")
+        draftChangeset.status === "partial_failure")
     ) {
-      const terminalStatus: ChangeSetStatus =
-        draftChangeset.status === "executing"
-          ? "completed"
-          : draftChangeset.status;
       appendTimelineEntry({
-        changeset: { ...draftChangeset, status: terminalStatus },
+        changeset: draftChangeset,
         completedAt: new Date().toISOString(),
       });
     }
@@ -819,22 +809,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       // Parse and validate response to capture execution metadata
       const json: unknown = await res.json();
       const validated = ExecutorResponseSchema.safeParse(json);
-      let executedCs: ChangeSet | undefined;
-      if (validated.success) {
-        executedCs = validated.data.changeSet as unknown as ChangeSet;
-      } else {
-        console.error("[workspace] Invalid executor response:", validated.error);
-        // Fall back to applying all ops from the original changeset
+      if (!validated.success || validated.data.changeSet.id !== cs.id) {
+        throw new Error("Invalid execution response");
       }
-      const opsToApply = filterSuccessfulOps(
-        cs.operations,
-        executedCs?.execution?.results,
-      );
+      if (validated.data.error) throw new Error(validated.data.error.message);
+      const executedCs = validated.data.changeSet as unknown as ChangeSet;
+      const opsToApply = successfulWrites({ ...executedCs, operations: cs.operations });
+      if (!opsToApply) throw new Error("Execution results could not be confirmed");
       setProducts((prev) => applyDiffsToProducts(prev, opsToApply));
       // Update draft with execution metadata so history captures it
-      if (executedCs) {
-        setDraftChangeset(executedCs);
-      }
+      setDraftChangeset(executedCs);
       setPhase("complete");
       setTimeout(() => {
         setDraftChangeset(null);
@@ -866,17 +850,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const applyExecutedChangeset = useCallback((cs: ChangeSet) => {
-    const opsToApply = filterSuccessfulOps(
-      cs.operations,
-      cs.execution?.results,
-    );
+    const opsToApply = successfulWrites(cs);
+    if (!opsToApply) return;
     setProducts((prev) => applyDiffsToProducts(prev, opsToApply));
-    // Normalize status — executor returns terminal status, but guard defensively
-    const normalizedCs = cs.status === "executing"
-      ? { ...cs, status: "completed" as const }
-      : cs;
     appendTimelineEntry({
-      changeset: normalizedCs,
+      changeset: cs,
       completedAt: new Date().toISOString(),
     });
   }, []);
