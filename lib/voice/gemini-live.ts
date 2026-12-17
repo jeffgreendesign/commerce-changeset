@@ -22,7 +22,16 @@ const NAVIGABLE_VIEWS = ACTIVE_VIEWS.join(", ");
 
 // ── Model constants ─────────────────────────────────────────────────
 
-/** Primary model — fast conversation, tool calls, audio output. */
+/**
+ * Primary model — fast conversation, tool calls, audio output.
+ *
+ * Gemini Live 1 (`gemini-live-1`) was evaluated in December 2026 and not
+ * adopted yet: it is documented on `BidiGenerateContent`, but its ephemeral
+ * tokens are documented as v1beta-only while this client and the SDK use
+ * v1alpha, and the switch needs a live voice session to verify.
+ * `gemini-live-duplex-1` runs only on the Live Interactions API. See
+ * docs/voice-model-evaluation-2026-12.md before changing this.
+ */
 export const PRIMARY_MODEL = "gemini-3.1-flash-live-preview";
 
 /** Sidecar model — affective dialog + proactive audio (silent listener). */

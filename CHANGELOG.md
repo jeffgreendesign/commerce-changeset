@@ -35,6 +35,7 @@ All notable changes to this project will be documented in this file.
 - Clarify demo safety boundaries in README and the design spec: scope CIBA gating and audit-trail claims to this implementation, relabel voice stress/fatigue signals as synthetic demo values, add an explicit no-medical/biometric/psychological-inference statement, and scrub a sample email from the archived design spec (PR `#71`)
 - Add Turn Review to the README "What Is Real vs. Simulated" table as simulated
 - Add intro video link to README (PR `unavailable`)
+- Record the December 2026 evaluation of Gemini Live 1 / Live Duplex 1 in `docs/voice-model-evaluation-2026-12.md`. The voice model stays on `gemini-3.1-flash-live-preview`. `gemini-live-duplex-1` runs only on the new Live Interactions API. `gemini-live-1` is documented on `BidiGenerateContent`, but its ephemeral-token docs say v1beta only while the SDK and this app use v1alpha, and the switch could not be verified without a live voice session. The note lists what each migration path would involve.
 - Document the actual model IDs and their env overrides in `llms.txt`, which previously named no model and omitted Gemini entirely
 
 ### Security
