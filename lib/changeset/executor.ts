@@ -53,7 +53,7 @@ const ACTION_FIELD_MAP: Record<string, string> = {
  * Build verification checks by comparing expected diff values against
  * actual product state from the Reader Agent's tool results.
  */
-function buildVerificationChecks(
+export function buildVerificationChecks(
   writerOps: Operation[],
   readerToolResults: Array<{ toolName: string; result: unknown }>
 ): VerificationCheck[] {
@@ -238,7 +238,7 @@ async function buildExecutionReceipt(
 
 // ── Approval code → status mapping ───────────────────────────────────
 
-function mapApprovalCodeToStatus(code: string): ChangeSetStatus {
+export function mapApprovalCodeToStatus(code: string): ChangeSetStatus {
   if (code === "expired") return "expired";
   if (code === "access_denied") return "denied";
   return "draft";
