@@ -19,23 +19,95 @@ import { apiError, BAD_REQUEST, GOOGLE_CONNECTION_REQUIRED, MISSING_REFRESH_TOKE
 import { setAIContext } from "@auth0/ai-vercel";
 import { TokenVaultInterrupt } from "@auth0/ai/interrupts";
 import { executeChangeSet } from "@/lib/changeset/executor";
-import type { ChangeSet } from "@/lib/changeset/types";
+import { computeRiskSummary } from "@/lib/changeset/builder";
+import { RiskTier, type PolicyDecision } from "@/lib/policy/types";
 import { isDemoSession } from "@/lib/demo/config.server";
 import { DEMO_SCENARIOS } from "@/lib/demo/scenarios";
 
-const RequestBody = z.object({
-  changeSet: z.record(z.string(), z.unknown()),
+const nonBlank = z.string().regex(/\S/);
+const cell = z.union([z.string(), z.number(), z.boolean()]);
+const tier = z.enum(RiskTier);
+const decisionByTier = {
+  [RiskTier.READ]: "auto-approve",
+  [RiskTier.NOTIFY]: "auto-approve",
+  [RiskTier.WRITE]: "ciba-required",
+  [RiskTier.BULK]: "ciba-escalated",
+} satisfies Record<RiskTier, PolicyDecision["decision"]>;
+
+const OperationSchema = z.object({
+  id: nonBlank,
+  agent: z.enum(["reader", "writer", "notifier"]),
+  action: nonBlank,
+  target: nonBlank,
+  tier,
+  policyExplanation: z.object({
+    tier,
+    decision: z.enum(["auto-approve", "ciba-required", "ciba-escalated"]),
+    reason: z.string(),
+    ruleName: nonBlank,
+    scopeRequested: nonBlank,
+  }),
+  diff: z.array(z.object({ field: nonBlank, before: cell, after: cell })),
+  rollback: z.object({ action: nonBlank, params: z.record(z.string(), z.unknown()) }),
+}).refine((op) => {
+  if (op.policyExplanation.tier !== op.tier ||
+      op.policyExplanation.decision !== decisionByTier[op.tier]) return false;
+  if (op.agent === "reader") return op.tier === RiskTier.READ;
+  if (op.agent === "notifier") return op.tier === RiskTier.NOTIFY;
+  return op.tier >= RiskTier.WRITE && op.diff.length > 0;
 });
 
+// Preserve optional voice and insight metadata on the round trip. A draft
+// may never bring its own approval or execution back from the client.
+const DraftSchema = z.looseObject({
+  id: nonBlank,
+  requestedBy: nonBlank,
+  originalPrompt: z.string(),
+  createdAt: nonBlank,
+  status: z.literal("draft"),
+  approval: z.never().optional(),
+  execution: z.never().optional(),
+  rollbackOf: nonBlank.optional(),
+  operations: z.array(OperationSchema).min(1),
+  riskSummary: z.object({
+    maxTier: tier,
+    operationsByTier: z.record(z.string(), z.int().nonnegative()),
+    requiresCIBA: z.boolean(),
+    autonomousOps: z.int().nonnegative(),
+    approvalRequiredOps: z.int().nonnegative(),
+  }),
+}).refine(({ operations, riskSummary }) => {
+  if (new Set(operations.map((op) => op.id)).size !== operations.length) return false;
+  const summary = computeRiskSummary(operations);
+  const counts = riskSummary.operationsByTier;
+  // Live drafts omit empty tiers. Demo fixtures include explicit zeroes.
+  return summary.maxTier === riskSummary.maxTier &&
+    summary.requiresCIBA === riskSummary.requiresCIBA &&
+    summary.autonomousOps === riskSummary.autonomousOps &&
+    summary.approvalRequiredOps === riskSummary.approvalRequiredOps &&
+    Object.keys(counts).every((key) => Object.hasOwn(decisionByTier, key)) &&
+    Object.values(RiskTier).every((t) => (counts[t] ?? 0) === (summary.operationsByTier[t] ?? 0));
+});
+
+const RequestBody = z.object({ changeSet: DraftSchema });
+
 export async function POST(request: Request) {
-  // ── Demo mode: simulate execution with 1.5s delay ─────────────────
-  if (await isDemoSession()) {
-    const body: unknown = await request.json();
-    const parsed = RequestBody.safeParse(body);
-    if (!parsed.success) {
-      return apiError(BAD_REQUEST, "Invalid request", 400);
-    }
-    const cs = parsed.data.changeSet as unknown as ChangeSet;
+  const isDemo = await isDemoSession();
+  const session = isDemo ? null : await auth0.getSession();
+  if (!isDemo && !session) {
+    return apiError(UNAUTHORIZED, "Unauthorized", 401);
+  }
+
+  const body: unknown = await request.json().catch(() => null);
+  const parsed = RequestBody.safeParse(body);
+  if (!parsed.success) {
+    return apiError(BAD_REQUEST, "Expected a valid changeset draft", 400);
+  }
+  const changeSet = parsed.data.changeSet;
+
+  // ── Demo mode ────────────────────────────────────────────────────
+  if (!session) {
+    const cs = changeSet;
 
     // Find matching scenario by changeset ID or prompt
     const scenario = DEMO_SCENARIOS.find(
@@ -65,12 +137,12 @@ export async function POST(request: Request) {
     const executionResult = scenario?.executionResult ?? {
       executedAt: new Date().toISOString(),
       results: cs.operations.map((op) => ({
-        operationId: typeof op === "object" && op !== null && "id" in op ? (op as { id: string }).id : "",
+        operationId: op.id,
         status: "success" as const,
         duration: 400,
       })),
       receipt: {
-        changeSetId: cs.id ?? "",
+        changeSetId: cs.id,
         executedBy: "demo@stride-athletics.com",
         executedAt: new Date().toISOString(),
         oboChain: { user: "auth0|demo-user-001", delegatedTo: ["writer", "reader"] },
@@ -101,26 +173,6 @@ export async function POST(request: Request) {
   }
 
   // ── Production mode ───────────────────────────────────────────────
-  const session = await auth0.getSession();
-  if (!session) {
-    return apiError(UNAUTHORIZED, "Unauthorized", 401);
-  }
-
-  const body: unknown = await request.json();
-  const parsed = RequestBody.safeParse(body);
-  if (!parsed.success) {
-    return apiError(BAD_REQUEST, "Invalid request", 400);
-  }
-
-  const changeSet = parsed.data.changeSet as unknown as ChangeSet;
-  if (changeSet.status !== "draft") {
-    return apiError(
-      BAD_REQUEST,
-      `Change set must be in "draft" status. Got "${changeSet.status}".`,
-      400,
-    );
-  }
-
   const refreshToken = session.tokenSet.refreshToken;
   if (!refreshToken) {
     return apiError(

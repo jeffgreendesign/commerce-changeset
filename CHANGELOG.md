@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Validate execute requests as drafts with unique operation IDs, consistent agent tiers, policy decisions and risk totals. Reject malformed JSON and prior approvals or execution data before dispatch.
 - Derive policy inputs from the agent and number of bulk price diffs, and use the absolute price change for escalation.
 - Require fresh approval for every live changeset with writer operations, regardless of the submitted risk summary. Skip the writer for read-only changesets.
 - Bind each CIBA approval to its own user and message so overlapping requests cannot overwrite them.
