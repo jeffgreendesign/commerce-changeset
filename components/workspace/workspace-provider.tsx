@@ -52,10 +52,11 @@ const INVENTORY_LABELS: Record<string, string> = {
 export function inventoryLabel(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return value;
-  const label = INVENTORY_LABELS[trimmed];
-  if (label) return label;
+  if (Object.hasOwn(INVENTORY_LABELS, trimmed)) {
+    return INVENTORY_LABELS[trimmed];
+  }
   const num = Number(trimmed);
-  if (!Number.isNaN(num)) return `${num.toLocaleString()} units`;
+  if (Number.isFinite(num)) return `${num.toLocaleString()} units`;
   return value;
 }
 
