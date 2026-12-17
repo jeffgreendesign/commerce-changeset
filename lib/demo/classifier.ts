@@ -47,6 +47,9 @@ async function haikuClassify(prompt: string): Promise<DemoScenario | null> {
         "6: Launch scheduling, campaign planning, or notifications\n" +
         "7: Denial flow — Summer Collection large discount denied via CIBA",
       prompt: `User said: "${prompt}"`,
+      // Haiku 5.5 thinks by default at medium effort. A one-field intent match
+      // does not need it, and this sits on the request path.
+      providerOptions: { anthropic: { effort: "low" } },
     });
 
     if (object.scenarioIndex !== null && DEMO_SCENARIOS[object.scenarioIndex]) {

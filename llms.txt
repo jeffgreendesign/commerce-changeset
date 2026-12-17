@@ -16,8 +16,8 @@ Vercel AI SDK provides the model integration layer.
 
 Agent model IDs are centralized in lib/agents/models.ts, env-overridable via
 READER_MODEL, ORCHESTRATOR_MODEL, and CLASSIFIER_MODEL:
-- Orchestrator + Reader agents: claude-sonnet-5 (@ai-sdk/anthropic)
-- Demo scenario classifier: claude-haiku-4-5 (@ai-sdk/anthropic)
+- Orchestrator + Reader agents: claude-sonnet-5-5 (@ai-sdk/anthropic)
+- Demo scenario classifier: claude-haiku-5-5 (@ai-sdk/anthropic)
 
 Voice model IDs are separate constants in lib/voice/gemini-live.ts, not
 env-overridable:

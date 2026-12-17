@@ -9,6 +9,7 @@ import {
   ZapIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { formatPrice, resolvePriceChange } from "@/lib/price";
 import { RiskTier } from "@/lib/policy/types";
 import type { Operation, OperationDiff } from "@/lib/changeset/types";
 import type { ProactiveIssue } from "@/lib/voice/types";
@@ -37,22 +38,6 @@ function findDiffByPattern(
   pattern: RegExp,
 ): OperationDiff | undefined {
   return diffs.find((d) => pattern.test(d.field));
-}
-
-function parseCurrencyValue(value: string | number | boolean): number {
-  return parseFloat(String(value).replace(/[^0-9.]/g, ""));
-}
-
-function computeChangePct(
-  before: string | number | boolean,
-  after: string | number | boolean,
-): { pct: number; direction: "up" | "down" } | null {
-  const b = parseCurrencyValue(before);
-  const a = parseCurrencyValue(after);
-  if (Number.isNaN(b) || Number.isNaN(a) || b === 0) return null;
-  const pct = ((a - b) / b) * 100;
-  if (pct === 0) return null;
-  return { pct: Math.abs(pct), direction: pct > 0 ? "up" : "down" };
 }
 
 /** Summarize a non-price diff as a human-readable label. */
@@ -164,17 +149,21 @@ export function ProductTile({
     return { priceDiff, promoDiff, inventoryDiff, otherDiffs, all: operation.diff };
   }, [showDiff, operation]);
 
-  const change = useMemo(
+  // Either side of a price diff can be blank (a first-time promo price has
+  // `before: ""`), so resolve both through parsePrice with the base price as
+  // the fallback rather than formatting NaN as "$NaN".
+  const priceChange = useMemo(
     () =>
       diffs?.priceDiff
-        ? computeChangePct(diffs.priceDiff.before, diffs.priceDiff.after)
+        ? resolvePriceChange(
+            diffs.priceDiff.before,
+            diffs.priceDiff.after,
+            product.price,
+          )
         : null,
-    [diffs],
+    [diffs, product.price],
   );
-
-  const newPrice = diffs?.priceDiff
-    ? parseCurrencyValue(diffs.priceDiff.after)
-    : product.price;
+  const change = priceChange?.change ?? null;
 
   const hasPriceDiff = !!diffs?.priceDiff;
   const hasNonPriceDiff = !!diffs && diffs.otherDiffs.length > 0;
@@ -203,8 +192,8 @@ export function ProductTile({
       tabIndex={0}
       aria-selected={selected}
       aria-label={
-        showDiff && diffs?.priceDiff
-          ? `${product.name}, ${product.sku}, price $${parseCurrencyValue(diffs.priceDiff.before).toFixed(2)} to $${newPrice.toFixed(2)}, risk tier ${operation?.tier ?? 0}`
+        showDiff && priceChange
+          ? `${product.name}, ${product.sku}, price ${formatPrice(priceChange.before)} to ${formatPrice(priceChange.after)}, risk tier ${operation?.tier ?? 0}`
           : `${product.name}, ${product.sku}, $${product.price.toFixed(2)}`
       }
       data-selected={selected}
@@ -275,13 +264,13 @@ export function ProductTile({
       </p>
 
       {/* Price — with optional diff overlay */}
-      {showDiff && hasPriceDiff && diffs?.priceDiff ? (
+      {showDiff && hasPriceDiff && priceChange ? (
         <div className="mt-2 flex items-baseline gap-2 flex-wrap">
           <span className="tile-price-old text-2xl font-bold tracking-tight">
-            ${parseCurrencyValue(diffs.priceDiff.before).toFixed(2)}
+            {formatPrice(priceChange.before)}
           </span>
           <span className="tile-price-new text-2xl font-bold tracking-tight">
-            ${(Number.isNaN(newPrice) ? product.price : newPrice).toFixed(2)}
+            {formatPrice(priceChange.after)}
           </span>
           {change && (
             <span className="tile-change-badge inline-flex items-center gap-0.5">
