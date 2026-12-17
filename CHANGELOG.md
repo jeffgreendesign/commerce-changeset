@@ -18,6 +18,10 @@ All notable changes to this project will be documented in this file.
 - Gate Turn Review behind demo mode. The rail entry shipped `enabled: true` for every user and the dashboard rendered the hardcoded `DEMO_TURN_REVIEW` scenario unconditionally, presenting synthetic data to real users with no label. Non-demo sessions now fall back to the workspace even when the view is requested by direct link or restored history.
 - Stop minting a Gemini sidecar ephemeral token while the sidecar session is disabled. `use-gemini-live.ts` has had the sidecar connection commented out since the 1007-disconnect investigation, but `/api/voice/token` still issued a second token and advertised `sidecarModel` to the browser. A new `SIDECAR_ENABLED` flag in `lib/voice/gemini-live.ts` is now the single source of truth, and the response omits the sidecar fields while it is false.
 
+### Refactoring
+
+- Remove unreachable dashboard `Inspector` drawer (`components/dashboard/inspector.tsx`) and dead inspector/context plumbing from `LayoutShell`, unused demo components (`mock-ciba-approval.tsx`, `demo-suggestion-chips.tsx`), and deprecated spike route `/api/spike/connect-google` (replaced by `/api/auth/connect-google`)
+
 ### Chores
 
 - Update agent model to Claude Sonnet 5 (Reader and Orchestrator); demo classifier moves to the `claude-haiku-4-5` alias
