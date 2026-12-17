@@ -159,13 +159,14 @@ lib/
   agents/
     reader.ts         — Reader Agent: 4 read-only Google Sheets tools + generateText runner
     orchestrator.ts   — Orchestrator Agent: 3-tool workflow (gather → analyze → build)
-    writer.ts         — Writer Agent: update_price, set_promo_status, update_inventory_flag, bulk_price_change, create_product via Google Sheets write API
+    writer.ts         — Writer Agent: update_base_price, update_price, set_promo_status, update_inventory_flag, bulk_price_change, create_product via Google Sheets write API
     notifier.ts       — Notifier Agent: send_launch_notification, send_execution_receipt via Gmail API + Token Vault OBO
   demo/
     classifier.ts     — Demo scenario classifier (keyword matching)
     config.ts         — Demo mode client config
     config.server.ts  — Demo mode server config (env-gated)
     mock-data.ts      — Mock product catalog, launches, session
+    price-intent.ts   — Deterministic demo parser for explicit "set price to $X" requests (Base Price or Promo Price)
     scenarios.ts      — Pre-built demo changeset scenarios
   hooks/
     use-gemini-live.ts — Gemini Live voice session hook

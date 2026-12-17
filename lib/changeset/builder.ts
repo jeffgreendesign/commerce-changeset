@@ -6,6 +6,7 @@
  */
 
 import { evaluatePolicy } from "@/lib/policy/engine";
+import { parsePrice } from "@/lib/price";
 import { RiskTier } from "@/lib/policy/types";
 import type { PolicyFact } from "@/lib/policy/types";
 import { runProactiveChecks } from "@/lib/voice/proactive-insights";
@@ -49,6 +50,14 @@ function generateRollback(op: ParsedOperation): RollbackInstruction {
   const firstDiff = op.diff[0];
 
   switch (op.action) {
+    case "update_base_price":
+      return {
+        action: "update_base_price",
+        params: {
+          target: op.target,
+          price: firstDiff?.before ?? 0,
+        },
+      };
     case "update_price":
       return {
         action: "update_price",
@@ -106,6 +115,49 @@ function generateRollback(op: ParsedOperation): RollbackInstruction {
   }
 }
 
+// ── Price change magnitude ──────────────────────────────────────────
+
+/**
+ * Percent change of a Base Price write, computed from its own diff. A base
+ * price is always set, so both sides are numeric and the magnitude does not
+ * need to come from the model.
+ */
+function basePriceChangePercent(op: ParsedOperation): number | undefined {
+  const diff = op.diff[0];
+  if (!diff) return undefined;
+  const from = Number(diff.before);
+  const to = Number(diff.after);
+  if (!(from > 0) || !Number.isFinite(from) || !Number.isFinite(to)) return undefined;
+  return Math.abs(((to - from) / from) * 100);
+}
+
+/**
+ * Sheets may hold a base price as "$129.99". Store both sides as numbers so
+ * the policy percent can be computed and a rollback writes a valid price.
+ */
+function normalizeBasePriceDiff(op: ParsedOperation): ParsedOperation {
+  if (op.action !== "update_base_price") return op;
+  return {
+    ...op,
+    diff: op.diff.map((d) => ({
+      ...d,
+      before: parsePrice(d.before) ?? d.before,
+      after: parsePrice(d.after) ?? d.after,
+    })),
+  };
+}
+
+/** Absolute price-change percent for policy, never lower than the diff shows. */
+function policyPriceChangePercent(op: ParsedOperation): number | undefined {
+  const hinted = op.priceChangePercent === undefined
+    ? undefined
+    : Math.abs(op.priceChangePercent);
+  if (op.action !== "update_base_price") return hinted;
+  const computed = basePriceChangePercent(op);
+  if (computed === undefined) return hinted;
+  return hinted === undefined ? computed : Math.max(hinted, computed);
+}
+
 // ── Risk summary computation ────────────────────────────────────────
 
 export function computeRiskSummary(operations: readonly Operation[]): RiskSummary {
@@ -156,7 +208,7 @@ export async function buildChangeSet(
   input: BuildChangeSetInput
 ): Promise<ChangeSet> {
   // Filter out no-op operations where before === after for every diff entry.
-  const actionable = input.operations.filter((parsed) => {
+  const actionable = input.operations.map(normalizeBasePriceDiff).filter((parsed) => {
     const isNoOp = parsed.diff.every(
       (d) =>
         String(d.before).trim().toLowerCase() ===
@@ -175,9 +227,7 @@ export async function buildChangeSet(
       const fact: PolicyFact = {
         operationType: operationTypeByAgent[parsed.agent],
         affectedRecords: parsed.action === "bulk_price_change" ? parsed.diff.length : 1,
-        priceChangePercent: parsed.priceChangePercent === undefined
-          ? undefined
-          : Math.abs(parsed.priceChangePercent),
+        priceChangePercent: policyPriceChangePercent(parsed),
         // Pass voice context signals into policy evaluation
         userStressLevel: input.voiceContext?.voiceMetrics.stressLevel,
         sessionDurationMinutes: input.sessionDurationMinutes,

@@ -52,7 +52,7 @@ const OperationDiffSchema = z.object({
 
 const ParsedOperationSchema = z.object({
   agent: z.enum(["reader", "writer", "notifier"]),
-  action: z.enum(["update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"]),
+  action: z.enum(["update_base_price", "update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"]),
   target: z.string(),
   diff: z.array(OperationDiffSchema),
   operationType: z.enum(["read", "notify", "write"]),
@@ -65,7 +65,8 @@ const ParsedOperationSchema = z.object({
 const DECOMPOSITION_SYSTEM = `You are an operation decomposer for Stride Athletics commerce data. Given a user request and current product/schedule state, decompose it into discrete operations.
 
 Allowed writer actions (use EXACTLY these names):
-- "update_price" — modifies the Promo Price for a single SKU
+- "update_base_price" — modifies the Base Price (the regular, non-promotional price) for a single SKU
+- "update_price" — modifies the Promo Price (the discounted sale price) for a single SKU
 - "set_promo_status" — modifies the Promo Active flag for a single SKU
 - "update_inventory_flag" — modifies the Inventory flag for a single SKU
 - "bulk_price_change" — batch price update across multiple SKUs (use when same discount applies to 2+ products)
@@ -76,21 +77,25 @@ Diff semantics (CRITICAL):
 - "before" = the CURRENT value of that field exactly as it appears in the sheet data provided. Copy it verbatim. If the field is blank or empty in the sheet, use "" (empty string).
 - "after" = the NEW value you want to write to that field.
 - "before" and "after" MUST be different. If they are identical the operation is a no-op and will be discarded.
+- For update_base_price: the field is "Base Price". "before" is the current Base Price from the sheet. "after" is the requested new price (must be > 0).
 - For update_price: the field is "Promo Price". "before" is the current Promo Price from the sheet (may be blank). "after" is the newly calculated discounted price.
 - For set_promo_status: the field is "Promo Active". "before" is the current value (e.g., "FALSE"). "after" is the desired value (e.g., "TRUE").
 - For update_inventory_flag: the field is "Inventory". "before" is the current value from the sheet (one of: "in_stock", "low_stock", "out_of_stock", "discontinued", "pre_order"). "after" is the desired flag value (must be one of the same five values). These are text flags, NOT numeric quantities. If the user requests a numeric inventory count, map it deterministically: 0 → "out_of_stock", 1–10 → "low_stock", >10 → "in_stock". Only use "pre_order" or "discontinued" when the user explicitly requests those statuses.
 - For create_product: create one diff entry per field. "before" MUST be "" (empty string) for ALL fields since the product does not exist yet. "after" is the desired value. Required fields: SKU (must follow STR-NNN format, e.g., STR-010), Name, Category, Base Price (must be > 0). Optional fields default to: Promo Price = "", Promo Active = "FALSE", Inventory = "in_stock", Image URL = "". Always include all 8 fields in the diff array.
 
 Rules:
+- Plain price change vs. promotion (CRITICAL):
+  - A plain price change names a new price without asking for a discount, sale, or promo (e.g., "change the price of STR-001 to $139.99", "set Classic Runner to $119.99", "raise the price to $139.99"). It updates the Base Price with ONE update_base_price operation. Do NOT toggle Promo Active and do NOT touch Promo Price. This applies to both increases and decreases.
+  - Only requests that ask for a discount, sale, markdown, or promo price (e.g., "20% off", "put it on sale for $99", "set the promo price to $99.99") use set_promo_status + update_price as described below.
 - Setting a discount or launching a promo ALWAYS requires BOTH:
   1. set_promo_status for each affected SKU (toggle Promo Active to the desired value)
   2. update_price (1 SKU) or bulk_price_change (2+ SKUs) to set the computed Promo Price
   Do NOT omit the status toggle. Do NOT omit the price update. Both are required.
-- For single-record actions (update_price, set_promo_status, update_inventory_flag): each operation modifies exactly ONE field on ONE target. Include the product name in the target (e.g., "STR-001 Classic Runner"). Set affectedRecords: 1.
+- For single-record actions (update_base_price, update_price, set_promo_status, update_inventory_flag): each operation modifies exactly ONE field on ONE target. Include the product name in the target (e.g., "STR-001 Classic Runner"). Set affectedRecords: 1.
 - For bulk_price_change: create ONE operation with multiple diff entries, one per SKU. Each diff field must encode the SKU: "Promo Price (STR-001)". Set target to a summary like "3 products". Set affectedRecords to the number of SKUs (this triggers Tier 3 escalation). Compute priceChangePercent from the largest individual change.
 - Use the launch schedule data to determine discount percentages and which SKUs are involved.
 - Calculate promo prices by applying the discount % to each product's base price. Round to 2 decimal places.
-- Compute priceChangePercent as the absolute percentage decrease from the base price.
+- For promo prices, compute priceChangePercent as the absolute percentage decrease from the base price. For update_base_price, compute it as the absolute percentage change from the current Base Price to the new Base Price.
 - All write operations should have agent: "writer", operationType: "write".
 - Notification operations should have agent: "notifier", operationType: "notify".
 - Include the product name in the target for single-record ops (e.g., "STR-001 Classic Runner").
@@ -109,6 +114,13 @@ Single-SKU discount — "Set a 20% discount on STR-001 Classic Runner" (Base Pri
   { "agent": "writer", "action": "update_price", "target": "STR-001 Classic Runner",
     "diff": [{ "field": "Promo Price", "before": "", "after": 103.99 }],
     "operationType": "write", "affectedRecords": 1, "priceChangePercent": 20 }
+]
+
+Plain price change — "Change the price of STR-001 Classic Runner to $139.99" (Base Price: 129.99):
+[
+  { "agent": "writer", "action": "update_base_price", "target": "STR-001 Classic Runner",
+    "diff": [{ "field": "Base Price", "before": 129.99, "after": 139.99 }],
+    "operationType": "write", "affectedRecords": 1, "priceChangePercent": 7.69 }
 ]
 
 Bulk discount — "Apply 15% off to all running shoes" (3 SKUs, Promo Active all FALSE):

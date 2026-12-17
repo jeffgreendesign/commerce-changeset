@@ -41,6 +41,7 @@ function extractSku(target: string): string | undefined {
 
 /** Map action names to the header name in the Products sheet. */
 const ACTION_FIELD_MAP: Record<string, string> = {
+  update_base_price: "Base Price",
   update_price: "Promo Price",
   set_promo_status: "Promo Active",
   update_inventory_flag: "Inventory",
@@ -201,7 +202,7 @@ async function buildExecutionReceipt(
       {
         agent: "writer",
         actingOnBehalfOf: userId,
-        toolsGranted: ["update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"],
+        toolsGranted: ["update_base_price", "update_price", "set_promo_status", "update_inventory_flag", "bulk_price_change", "create_product"],
         contextReceived: "approved change set operations only",
         tokenExchangeId: `tv_exch_${crypto.randomUUID().slice(0, 8)}`,
         operationsPerformed: writerResults

@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- Route explicit price changes to the Base Price instead of a canned demo discount. In demo mode, "Change price to $139.99" with Classic Runner selected produced the "Apply 20% discount" scenario (Promo Active → TRUE, Promo Price → $103.99), because the classifier matched the product name in the appended "Selected products" context. Demo requests that name a target amount are now parsed into a real changeset (`Base Price 129.99 → 139.99`) before keyword matching, scenario keywords no longer include product names or SKUs, and demo execution and rollback handle these drafts. A new `update_base_price` writer action writes column D in signed-in mode, with live validation, policy, rollback, verification and orchestrator prompt support. Discounts and promo prices still use `set_promo_status` + `update_price`.
 - Update the disabled Gemini Live emotion sidecar to request audio with transcription and analyze each completed transcript without playing the audio.
 - Fix Gemini Live voice connections closing with code 1007 by binding each ephemeral token only to its model, so the client's audio and transcription settings take effect.
 - Keep demo results and verification checks tied to the reviewed draft when planning and execution load different fixture IDs.

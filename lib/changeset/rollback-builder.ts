@@ -97,7 +97,7 @@ export async function buildRollbackChangeSet(
   const reversedOps: ParsedOperation[] = succeeded.reverse().map((op) => {
     if (
       op.rollback.action !== op.action ||
-      !["update_price", "bulk_price_change", "set_promo_status", "update_inventory_flag"].includes(op.action)
+      !["update_base_price", "update_price", "bulk_price_change", "set_promo_status", "update_inventory_flag"].includes(op.action)
     ) {
       throw new RollbackValidationError(
         `Operation "${op.action}" requires manual rollback review.`
@@ -113,7 +113,11 @@ export async function buildRollbackChangeSet(
       op.action === "bulk_price_change" ? op.diff.length : 1;
 
     let priceChangePercent: number | undefined;
-    if (op.action === "update_price" || op.action === "bulk_price_change") {
+    if (
+      op.action === "update_base_price" ||
+      op.action === "update_price" ||
+      op.action === "bulk_price_change"
+    ) {
       priceChangePercent = maxPriceChangePercent(invertedDiffs);
     }
 

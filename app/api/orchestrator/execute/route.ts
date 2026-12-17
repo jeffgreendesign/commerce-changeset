@@ -96,6 +96,7 @@ const RequestBody = z.object({ changeSet: DraftSchema });
 const skuTarget = z.string().regex(/^STR-\d{3}(?:\s|$)/);
 const singleField = (field: string) => z.tuple([z.object({ field: z.literal(field) })]);
 const LiveWrite = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("update_base_price"), target: skuTarget, diff: singleField("Base Price") }),
   z.object({ action: z.literal("update_price"), target: skuTarget, diff: singleField("Promo Price") }),
   z.object({ action: z.literal("set_promo_status"), target: skuTarget, diff: singleField("Promo Active") }),
   z.object({ action: z.literal("update_inventory_flag"), target: skuTarget, diff: singleField("Inventory") }),
@@ -176,9 +177,20 @@ export async function POST(request: Request) {
       }
     }
 
+    // Drafts built at request time (e.g. a parsed price change) have no
+    // fixture. Simulate a clean write and report what would be checked and
+    // how to reverse it, so the receipt and rollback reflect this draft.
+    const writers = cs.operations.filter((op) => op.agent === "writer");
+    const checks = writers.flatMap((op) => op.diff.map((d) => ({
+      operationId: op.id,
+      field: d.field,
+      expected: d.after,
+      actual: d.after,
+      status: "pass" as const,
+    })));
     const executionResult = fixture ?? {
       executedAt: new Date().toISOString(),
-      results: cs.operations.filter((op) => op.agent === "writer").map((op) => ({
+      results: writers.map((op) => ({
         operationId: op.id,
         status: "success" as const,
         duration: 400,
@@ -189,8 +201,11 @@ export async function POST(request: Request) {
         executedAt: new Date().toISOString(),
         oboChain: { user: "auth0|demo-user-001", delegatedTo: ["writer", "reader"] },
         agentDelegations: [],
-        verification: { checksRun: 0, checksPassed: 0, results: [] },
-        rollbackInstructions: "No rollback data available for this demo execution.",
+        verification: { checksRun: checks.length, checksPassed: checks.length, results: checks },
+        rollbackInstructions: writers.length > 0
+          ? `To revert change set ${cs.id}: ${writers.map((op) =>
+              `${op.action}(${op.target}): revert to ${JSON.stringify(op.rollback.params)}`).join("; ")}`
+          : "No writer operations to roll back.",
         auditHash: `sha256:${crypto.randomUUID().replace(/-/g, "")}`,
       },
     };

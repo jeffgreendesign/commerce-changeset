@@ -80,8 +80,32 @@ const RequestBody = z.object({
 });
 
 export async function POST(request: Request) {
-  // ── Demo mode: return pre-built rollback scenario ─────────────────
+  // ── Demo mode ─────────────────────────────────────────────────────
   if (await isDemoSession()) {
+    // Drafts built at request time (e.g. a parsed Base Price change) are
+    // not canned scenarios, so reverse their actual operations.
+    const demoBody = RequestBody.safeParse(await request.json().catch(() => null));
+    const executed = demoBody.success ? demoBody.data.changeSet : null;
+    const isScenario = executed !== null && DEMO_SCENARIOS.some(
+      (s) => s.changeSet.id === executed.id || s.changeSet.originalPrompt === executed.originalPrompt,
+    );
+    if (executed && !isScenario) {
+      try {
+        const reversal = await buildRollbackChangeSet(
+          executed as unknown as ChangeSet,
+          "auth0|demo-user-001",
+        );
+        return NextResponse.json({ changeSet: reversal });
+      } catch (err) {
+        if (err instanceof RollbackValidationError) {
+          return apiError(BAD_REQUEST, err.message, 400);
+        }
+        console.error("[rollback] Demo internal error:", err);
+        return apiError(INTERNAL_ERROR, "Internal server error", 500);
+      }
+    }
+
+    // Canned scenarios roll back to the pre-built reversal scenario.
     const rollbackScenario = DEMO_SCENARIOS.find((s) => s.id === "scenario-4");
     if (rollbackScenario) {
       return NextResponse.json({ changeSet: rollbackScenario.changeSet });

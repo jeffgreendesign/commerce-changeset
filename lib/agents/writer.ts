@@ -28,6 +28,7 @@ export interface WriterAgentResult {
 // E=Promo Price, F=Promo Active, G=Inventory, H=Image URL
 
 const ACTION_COLUMN: Record<string, string> = {
+  update_base_price: "D",
   update_price: "E",
   set_promo_status: "F",
   update_inventory_flag: "G",
@@ -240,7 +241,12 @@ async function executeOperation(op: Operation): Promise<OperationResult> {
     }
 
     // Per-action validation guardrails
-    if (op.action === "update_price") {
+    if (op.action === "update_base_price") {
+      validatePrice(diff.after, "Base Price");
+      if (Number(String(diff.after).trim()) <= 0) {
+        throw new Error(`Base Price must be greater than 0. Got: ${diff.after}`);
+      }
+    } else if (op.action === "update_price") {
       validatePrice(diff.after, "Promo Price");
     } else if (op.action === "set_promo_status") {
       validatePromoStatus(String(diff.after));
