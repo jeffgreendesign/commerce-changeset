@@ -12,14 +12,24 @@ import { CLASSIFIER_MODEL } from "@/lib/agents/models";
 
 import { DEMO_SCENARIOS, type DemoScenario } from "./scenarios";
 
-/** Try keyword matching first (instant, free). */
+/**
+ * Try keyword matching first (instant, free). The most specific (longest)
+ * matching keyword wins, so "Summer Collection" picks the denial scenario
+ * over launch scheduling's "summer". Ties keep scenario order.
+ */
 export function keywordMatch(prompt: string): DemoScenario | null {
   const lower = prompt.toLowerCase();
+  let best: DemoScenario | null = null;
+  let bestLength = 0;
   for (const scenario of DEMO_SCENARIOS) {
-    const matched = scenario.keywords.some((kw) => lower.includes(kw));
-    if (matched) return scenario;
+    for (const kw of scenario.keywords) {
+      if (kw.length > bestLength && lower.includes(kw)) {
+        best = scenario;
+        bestLength = kw.length;
+      }
+    }
   }
-  return null;
+  return best;
 }
 
 /** Fall back to Haiku for fuzzy intent classification (~$0.001). */

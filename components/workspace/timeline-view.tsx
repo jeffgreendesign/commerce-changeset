@@ -7,16 +7,105 @@ import {
   XCircleIcon,
   CircleDotIcon,
   ChevronRightIcon,
+  RotateCcwIcon,
   TagIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useLayout } from "@/components/dashboard/layout-shell";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { RiskTier } from "@/lib/policy/types";
 import { TIER_CONFIG } from "@/lib/risk-tier-config";
-import type { ChangeSetStatus, OperationDiff } from "@/lib/changeset/types";
+import type { ChangeSet, ChangeSetStatus, OperationDiff } from "@/lib/changeset/types";
+import {
+  rollbackEligibility,
+  ROLLBACK_BLOCK_HINT,
+  type RollbackEligibility,
+} from "@/lib/timeline-history";
 import { useWorkspace, type TimelineEntry } from "./workspace-provider";
+
+// ── Rollback control ───────────────────────────────────────────────
+
+interface RollbackControl {
+  /** Whether this entry offers rollback at all (an applied write changeset). */
+  shown: boolean;
+  eligibility: RollbackEligibility;
+  busy: boolean;
+  rollingBack: boolean;
+  onRollback: () => void;
+}
+
+function useTimelineRollback(entries: TimelineEntry[]) {
+  const { isDemo } = useLayout();
+  const { rollbackChangeset, rollingBackId, changesetHistory, phase } = useWorkspace();
+
+  const run = async (cs: ChangeSet) => {
+    try {
+      const outcome = await rollbackChangeset(cs);
+      if (outcome.status === "denied") {
+        toast.warning("Rollback approval was denied. No changes were made.");
+      } else if (outcome.status === "completed") {
+        toast.success(`Rolled back "${cs.originalPrompt}"`);
+      } else {
+        toast.warning(`Rollback finished with status: ${outcome.status}`);
+      }
+    } catch (err) {
+      toast.error(`Rollback failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  return (cs: ChangeSet): RollbackControl => {
+    const eligibility = rollbackEligibility(changesetHistory, cs.id);
+    const offered =
+      eligibility.ok ||
+      eligibility.reason === "newer_changes" ||
+      eligibility.reason === "already_rolled_back";
+    return {
+      // Rollback from the timeline is a demo feature; entries still in the
+      // draft list (not yet in history) never offer it.
+      shown: isDemo && offered && entries.some((e) => e.changeset.id === cs.id && e.completedAt),
+      eligibility,
+      busy: rollingBackId !== null || phase === "executing" || phase === "preview",
+      rollingBack: rollingBackId === cs.id,
+      onRollback: () => void run(cs),
+    };
+  };
+}
+
+function statusLabel(cs: ChangeSet): string {
+  if (cs.status === "rolled_back") return "Rolled back";
+  return cs.status.replace(/_/g, " ");
+}
+
+function RollbackButton({ control, compact }: { control: RollbackControl; compact?: boolean }) {
+  const { eligibility, busy, rollingBack, onRollback } = control;
+  if (!eligibility.ok && eligibility.reason === "already_rolled_back") return null;
+  return (
+    <Button
+      variant={eligibility.ok ? "destructive" : "outline"}
+      size="sm"
+      className={cn("shrink-0", compact ? "h-8" : "min-h-[36px]")}
+      disabled={!eligibility.ok || busy}
+      onClick={onRollback}
+      aria-label={compact ? "Roll back this change" : undefined}
+    >
+      {rollingBack ? (
+        <>
+          <span className="mr-1.5 inline-block size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          Rolling back&hellip;
+        </>
+      ) : (
+        <>
+          <RotateCcwIcon className="mr-1 size-3.5" />
+          Roll back
+        </>
+      )}
+    </Button>
+  );
+}
 
 // ── Component ──────────────────────────────────────────────────────
 
@@ -48,6 +137,8 @@ export function TimelineView() {
     () => entries.find((e) => e.changeset.id === selectedEntryId) ?? null,
     [entries, selectedEntryId],
   );
+  const rollbackFor = useTimelineRollback(entries);
+  const { isDemo } = useLayout();
 
   const isEmpty = entries.length === 0;
 
@@ -61,6 +152,7 @@ export function TimelineView() {
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
           Changeset history for this session
+          {isDemo && ". Changes roll back newest first."}
         </p>
       </div>
 
@@ -86,6 +178,9 @@ export function TimelineView() {
                 const cs = entry.changeset;
                 const isCompleted = cs.status === "completed";
                 const isError = cs.status === "partial_failure";
+                const isRolledBack = cs.status === "rolled_back";
+                const rollback = rollbackFor(cs);
+                const showRowRollback = rollback.shown && rollback.eligibility.ok;
                 const isDraft =
                   cs.status === "draft" ||
                   cs.status === "pending_approval" ||
@@ -100,20 +195,23 @@ export function TimelineView() {
                 };
 
                 return (
-                  <button
+                  <div
                     key={`${cs.id}-${i}`}
+                    className={cn(
+                      "flex items-start gap-1 rounded-lg transition-colors",
+                      isSelected ? "bg-accent" : "hover:bg-muted/50",
+                    )}
+                  >
+                  <button
                     type="button"
                     onClick={() => setSelectedEntryId(cs.id)}
-                    className={cn(
-                      "flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors min-h-[44px]",
-                      isSelected
-                        ? "bg-accent"
-                        : "hover:bg-muted/50",
-                    )}
+                    className="flex min-h-[44px] min-w-0 flex-1 items-start gap-3 rounded-lg px-3 py-2.5 text-left"
                   >
                     {/* Status icon */}
                     <div className="mt-0.5 shrink-0">
-                      {isCompleted ? (
+                      {isRolledBack ? (
+                        <RotateCcwIcon className="size-4 text-muted-foreground" />
+                      ) : isCompleted ? (
                         <CheckCircleIcon className="size-4 text-emerald-500" />
                       ) : isError ? (
                         <XCircleIcon className="size-4 text-red-500" />
@@ -124,7 +222,12 @@ export function TimelineView() {
 
                     {/* Content */}
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium leading-tight line-clamp-2">
+                      <p
+                        className={cn(
+                          "text-xs font-medium leading-tight line-clamp-2 break-words",
+                          isRolledBack && "text-muted-foreground line-through",
+                        )}
+                      >
                         &ldquo;{cs.originalPrompt}&rdquo;
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
@@ -162,11 +265,29 @@ export function TimelineView() {
                               : "Draft"}
                           </Badge>
                         )}
+                        {isRolledBack && (
+                          <Badge variant="outline" className="text-[9px] px-1 py-0">
+                            Rolled back
+                          </Badge>
+                        )}
+                        {cs.rollbackOf && (
+                          <Badge variant="secondary" className="text-[9px] px-1 py-0">
+                            Rollback
+                          </Badge>
+                        )}
                       </div>
                     </div>
 
-                    <ChevronRightIcon className="mt-1 size-3.5 shrink-0 text-muted-foreground/50" />
+                    {!showRowRollback && (
+                      <ChevronRightIcon className="mt-1 size-3.5 shrink-0 text-muted-foreground/50" />
+                    )}
                   </button>
+                  {showRowRollback && (
+                    <div className="py-2 pr-2">
+                      <RollbackButton control={rollback} compact />
+                    </div>
+                  )}
+                  </div>
                 );
               })}
             </div>
@@ -175,7 +296,7 @@ export function TimelineView() {
           {/* Detail panel */}
           <div className="flex-1 overflow-auto">
             {selectedEntry ? (
-              <TimelineDetail entry={selectedEntry} />
+              <TimelineDetail entry={selectedEntry} rollback={rollbackFor(selectedEntry.changeset)} />
             ) : (
               <div className="flex h-full items-center justify-center p-8 text-center">
                 <p className="text-xs text-muted-foreground">
@@ -192,24 +313,38 @@ export function TimelineView() {
 
 // ── Detail view ────────────────────────────────────────────────────
 
-function TimelineDetail({ entry }: { entry: TimelineEntry }) {
+function TimelineDetail({ entry, rollback }: { entry: TimelineEntry; rollback: RollbackControl }) {
   const cs = entry.changeset;
+  const hint = !rollback.eligibility.ok && rollback.eligibility.reason === "newer_changes"
+    ? ROLLBACK_BLOCK_HINT.newer_changes
+    : null;
 
   return (
     <ScrollArea className="h-full">
       <div className="space-y-4 p-4 sm:p-6">
         {/* Header */}
         <div>
-          <p className="text-xs text-muted-foreground font-mono">
-            {cs.id}
-          </p>
-          <p className="mt-1 text-sm font-medium">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <p className="min-w-0 break-all text-xs text-muted-foreground font-mono">
+              {cs.id}
+            </p>
+            {rollback.shown && <RollbackButton control={rollback} />}
+          </div>
+          {hint && (
+            <p className="mt-1 text-right text-xs text-muted-foreground">{hint}</p>
+          )}
+          <p className="mt-1 text-sm font-medium break-words">
             &ldquo;{cs.originalPrompt}&rdquo;
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Badge variant="secondary" className="text-[10px] capitalize">
-              {cs.status.replace(/_/g, " ")}
+              {statusLabel(cs)}
             </Badge>
+            {cs.rollbackOf && (
+              <span>
+                Reverses <code className="font-mono">{cs.rollbackOf.slice(0, 8)}</code>
+              </span>
+            )}
             {entry.completedAt && (
               <span>
                 {new Date(entry.completedAt).toLocaleString()}
@@ -240,12 +375,12 @@ function TimelineDetail({ entry }: { entry: TimelineEntry }) {
                   key={op.id}
                   className="rounded-lg border p-3 space-y-2"
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="text-xs font-semibold">
                         {op.action}
                       </span>
-                      <span className="text-xs text-muted-foreground font-mono">
+                      <span className="min-w-0 break-words text-xs text-muted-foreground font-mono">
                         {op.target}
                       </span>
                     </div>
@@ -265,18 +400,18 @@ function TimelineDetail({ entry }: { entry: TimelineEntry }) {
                       {op.diff.map((d: OperationDiff, i: number) => (
                         <div
                           key={i}
-                          className="flex items-center justify-between text-xs"
+                          className="flex items-center justify-between gap-2 text-xs"
                         >
                           <span className="font-medium text-muted-foreground">
                             {d.field}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <span className="text-red-600 line-through dark:text-red-400">
-                              {String(d.before)}
+                              {displayValue(d.before)}
                             </span>
                             <TagIcon className="size-3 text-muted-foreground" />
                             <span className="text-emerald-600 dark:text-emerald-400">
-                              {String(d.after)}
+                              {displayValue(d.after)}
                             </span>
                           </div>
                         </div>
@@ -326,4 +461,10 @@ function TimelineDetail({ entry }: { entry: TimelineEntry }) {
       </div>
     </ScrollArea>
   );
+}
+
+/** Diff cell for display: a blank value (e.g. no promo price) reads as "none". */
+function displayValue(value: OperationDiff["before"]): string {
+  const text = String(value);
+  return text.trim() === "" ? "none" : text;
 }

@@ -18,12 +18,15 @@ import { runProactiveChecks } from "@/lib/voice/proactive-insights";
 import { useLayout } from "@/components/dashboard/layout-shell";
 import type { PipelinePhase } from "@/lib/pipeline-phase";
 import {
-  subscribeTimeline,
-  getTimelineSnapshot,
-  getTimelineServerSnapshot,
-  appendTimelineEntry,
+  demoTimeline,
+  liveTimeline,
+  recordExecution,
+  rollbackEligibility,
+  ROLLBACK_BLOCK_HINT,
   type TimelineEntry,
 } from "@/lib/timeline-history";
+import { toDemoCatalog, type DemoCatalogItem } from "@/lib/demo/catalog";
+import { deleteDemoSessions } from "@/lib/chat-history";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -107,6 +110,33 @@ interface WorkspaceContextValue {
   changesetHistory: TimelineEntry[];
   /** ISO timestamp of when this browser session started (for filtering). */
   sessionStart: string;
+  /**
+   * Demo only: the current in-session catalog, sent with planning requests
+   * so drafts diff from it. Undefined outside the demo.
+   */
+  demoCatalog: DemoCatalogItem[] | undefined;
+  /**
+   * Build and execute the reversal of an executed changeset, then record
+   * it. In the demo only the latest applied changeset may be rolled back.
+   * Throws with a user-facing message when the rollback cannot run.
+   */
+  rollbackChangeset: (cs: ChangeSet, hooks?: RollbackHooks) => Promise<RollbackOutcome>;
+  /** ID of the changeset currently being rolled back, if any. */
+  rollingBackId: string | null;
+  /** Demo only: restore the seed catalog and clear the demo timeline, drafts and chats. */
+  resetDemoSession: () => void;
+}
+
+export interface RollbackHooks {
+  /** Called with the reversal draft before it is executed. */
+  onReversalBuilt?: (draft: ChangeSet) => void;
+}
+
+export interface RollbackOutcome {
+  /** "denied" when approval was refused and nothing changed. */
+  status: "completed" | "partial_failure" | "denied";
+  reversal: ChangeSet;
+  executed: ChangeSet;
 }
 
 // ── Response schemas ─────────────────────────────────────────────────
@@ -320,7 +350,7 @@ export function parseProductsFromMarkdown(text: string): Product[] {
     const parsedPromoPrice = parseFloat(promoPriceStr.replace(/[^0-9.]/g, ""));
     const inventory = inventoryStr.toLowerCase().trim();
     const promoStatus: "active" | "inactive" =
-      promoStr.includes("active") || promoStr.includes("yes") || promoStr.includes("on")
+      promoStr === "true" || promoStr.includes("active") || promoStr.includes("yes") || promoStr.includes("on")
         ? "active"
         : "inactive";
 
@@ -435,7 +465,10 @@ export function applyDiffsToProducts(
     const updated = { ...p };
     for (const d of matchingDiffs) {
       const field = d.field.toLowerCase();
-      if (field.includes("price")) {
+      if (field.includes("price") && field.includes("promo") && String(d.after).trim() === "") {
+        // A blank Promo Price clears it (e.g. rolling back a first-time promo).
+        updated.promoPrice = null;
+      } else if (field.includes("price")) {
         const val =
           typeof d.after === "number"
             ? d.after
@@ -465,12 +498,40 @@ export function applyDiffsToProducts(
   });
 }
 
+/**
+ * The catalog after replaying every timeline entry's confirmed writes, in
+ * order, on top of the seed. Rolled-back entries are replayed too: their
+ * reversal comes later in the timeline and restores the earlier values.
+ */
+export function replayTimeline(seed: Product[], entries: readonly TimelineEntry[]): Product[] {
+  return entries.reduce((products, { changeset }) => {
+    const writes = successfulWrites(
+      changeset.status === "rolled_back" ? { ...changeset, status: "completed" } : changeset,
+    );
+    return writes && writes.length > 0 ? applyDiffsToProducts(products, writes) : products;
+  }, seed);
+}
+
+/** The error message from an API error body, or a fallback. */
+async function responseError(res: Response, fallback: string): Promise<string> {
+  const body: unknown = await res.json().catch(() => null);
+  const parsed = z.object({
+    error: z.union([z.string(), z.object({ message: z.string() })]).optional(),
+    message: z.string().optional(),
+  }).safeParse(body);
+  if (!parsed.success) return `${fallback} (${res.status})`;
+  const { error, message } = parsed.data;
+  return (typeof error === "object" ? error.message : error) ?? message ?? `${fallback} (${res.status})`;
+}
+
 // ── Provider ────────────────────────────────────────────────────────
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { isDemo } = useLayout();
 
-  const [products, setProducts] = useState<Product[]>([]);
+  // As loaded from the reader. In the demo this stays the seed and the
+  // visible catalog is derived from the demo timeline (see below).
+  const [loadedProducts, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -486,14 +547,29 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   } | null>(null);
   const [fetchAttempt, setFetchAttempt] = useState(0);
   const executeInFlightRef = useRef(false);
+  const [rollingBackId, setRollingBackId] = useState<string | null>(null);
+  const rollbackInFlightRef = useRef(false);
 
   // ── Timeline history (useSyncExternalStore — SSR-safe, no hydration mismatch) ──
+  const timeline = isDemo ? demoTimeline : liveTimeline;
   const changesetHistory = useSyncExternalStore(
-    subscribeTimeline,
-    getTimelineSnapshot,
-    getTimelineServerSnapshot,
+    timeline.subscribe,
+    timeline.getSnapshot,
+    timeline.getServerSnapshot,
   );
   const [sessionStart] = useState(() => new Date().toISOString());
+
+  // The demo catalog is the seed plus the demo timeline's writes. Deriving
+  // it (rather than mutating it on execute) keeps it consistent with the
+  // timeline across reloads, tabs, rollbacks and reset.
+  const products = useMemo(
+    () => (isDemo ? replayTimeline(loadedProducts, changesetHistory) : loadedProducts),
+    [isDemo, loadedProducts, changesetHistory],
+  );
+  const demoCatalog = useMemo(
+    () => (isDemo ? toDemoCatalog(products) : undefined),
+    [isDemo, products],
+  );
 
   // Capture workspace-executed changesets into timeline when phase
   // transitions from "executing" → "complete".
@@ -509,12 +585,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       (draftChangeset.status === "completed" ||
         draftChangeset.status === "partial_failure")
     ) {
-      appendTimelineEntry({
+      timeline.append({
         changeset: draftChangeset,
         completedAt: new Date().toISOString(),
       });
     }
-  }, [phase, draftChangeset]);
+  }, [phase, draftChangeset, timeline]);
 
   const wsTemperature = temperatureFromPhase(phase);
 
@@ -687,7 +763,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const res = await fetch("/api/orchestrator", {
           method: "POST",
           headers: fetchHeaders,
-          body: JSON.stringify({ message: text + context }),
+          body: JSON.stringify({ message: text + context, catalog: demoCatalog }),
         });
 
         if (!res.ok) {
@@ -712,7 +788,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return null;
       }
     },
-    [products, selectedIds, isDemo],
+    [products, selectedIds, isDemo, demoCatalog],
   );
 
   const submitIntentForProduct = useCallback(
@@ -736,7 +812,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const res = await fetch("/api/orchestrator", {
           method: "POST",
           headers: fetchHeaders,
-          body: JSON.stringify({ message: text + context }),
+          body: JSON.stringify({ message: text + context, catalog: demoCatalog }),
         });
 
         if (!res.ok) {
@@ -761,7 +837,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return null;
       }
     },
-    [products, isDemo],
+    [products, isDemo, demoCatalog],
   );
 
   const executeChangeset = useCallback(async (overrideCs?: ChangeSet): Promise<{ success: boolean; status?: string; error?: string }> => {
@@ -816,7 +892,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const executedCs = validated.data.changeSet as unknown as ChangeSet;
       const opsToApply = successfulWrites({ ...executedCs, operations: cs.operations });
       if (!opsToApply) throw new Error("Execution results could not be confirmed");
-      setProducts((prev) => applyDiffsToProducts(prev, opsToApply));
+      // The demo catalog follows the timeline entry appended on completion.
+      if (!isDemo) setProducts((prev) => applyDiffsToProducts(prev, opsToApply));
       // Update draft with execution metadata so history captures it
       setDraftChangeset(executedCs);
       setPhase("complete");
@@ -852,12 +929,84 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const applyExecutedChangeset = useCallback((cs: ChangeSet) => {
     const opsToApply = successfulWrites(cs);
     if (!opsToApply) return;
-    setProducts((prev) => applyDiffsToProducts(prev, opsToApply));
-    appendTimelineEntry({
-      changeset: cs,
-      completedAt: new Date().toISOString(),
-    });
-  }, []);
+    if (!isDemo) setProducts((prev) => applyDiffsToProducts(prev, opsToApply));
+    recordExecution(timeline, cs);
+  }, [isDemo, timeline]);
+
+  const rollbackChangeset = useCallback(
+    async (source: ChangeSet, hooks?: RollbackHooks): Promise<RollbackOutcome> => {
+      if (rollbackInFlightRef.current) throw new Error("A rollback is already in progress");
+      let original = source;
+      if (isDemo) {
+        // The timeline is the source of truth for what is still applied.
+        const entries = timeline.getSnapshot();
+        const eligibility = rollbackEligibility(entries, source.id);
+        if (!eligibility.ok) throw new Error(ROLLBACK_BLOCK_HINT[eligibility.reason]);
+        original = entries.find((e) => e.changeset.id === source.id)?.changeset ?? source;
+      }
+
+      rollbackInFlightRef.current = true;
+      setRollingBackId(original.id);
+      try {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (isDemo) headers["x-demo-session"] = "1";
+
+        const buildRes = await fetch("/api/orchestrator/rollback", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ changeSet: original }),
+        });
+        if (!buildRes.ok) throw new Error(await responseError(buildRes, "Rollback build failed"));
+        const built = z.object({ changeSet: ChangeSetSchema }).safeParse(await buildRes.json());
+        if (!built.success) throw new Error("Invalid rollback response");
+        const reversal = built.data.changeSet as unknown as ChangeSet;
+        hooks?.onReversalBuilt?.(reversal);
+
+        const execRes = await fetch("/api/orchestrator/execute", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ changeSet: reversal }),
+        });
+        const execJson: unknown = await execRes.clone().json().catch(() => null);
+        const executedBody = ExecutorResponseSchema.extend({
+          error: z.object({ code: z.string().optional(), message: z.string() }).optional(),
+        }).safeParse(execJson);
+        if (executedBody.success && (executedBody.data.error?.code === "access_denied" ||
+            executedBody.data.changeSet.status === "denied")) {
+          return { status: "denied", reversal, executed: executedBody.data.changeSet as unknown as ChangeSet };
+        }
+        if (!execRes.ok) throw new Error(await responseError(execRes, "Rollback execution failed"));
+        if (!executedBody.success || executedBody.data.changeSet.id !== reversal.id) {
+          throw new Error("Invalid rollback execution response");
+        }
+        if (executedBody.data.error) throw new Error(executedBody.data.error.message);
+
+        const executed = executedBody.data.changeSet as unknown as ChangeSet;
+        if (!successfulWrites(executed)) throw new Error("Rollback results could not be confirmed");
+        applyExecutedChangeset(executed);
+        const status = executed.status === "completed" ? "completed" : "partial_failure";
+        return { status, reversal, executed };
+      } finally {
+        rollbackInFlightRef.current = false;
+        setRollingBackId(null);
+      }
+    },
+    [isDemo, timeline, applyExecutedChangeset],
+  );
+
+  const resetDemoSession = useCallback(() => {
+    if (!isDemo) return;
+    demoTimeline.clear();
+    deleteDemoSessions();
+    setDraftChangeset(null);
+    setInfoResponse(null);
+    setExecutionError(null);
+    setSelectedIds(new Set());
+    setChatActivityPhase("idle");
+    setChatActivityChangeset(null);
+    executeInFlightRef.current = false;
+    setPhase("idle");
+  }, [isDemo]);
 
   const reportChatActivity = useCallback(
     (p: ChatActivityPhase, changeset?: ChangeSet | null) => {
@@ -896,6 +1045,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       reportChatActivity,
       changesetHistory,
       sessionStart,
+      demoCatalog,
+      rollbackChangeset,
+      rollingBackId,
+      resetDemoSession,
     }),
     [
       products,
@@ -925,6 +1078,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       reportChatActivity,
       changesetHistory,
       sessionStart,
+      demoCatalog,
+      rollbackChangeset,
+      rollingBackId,
+      resetDemoSession,
     ],
   );
 

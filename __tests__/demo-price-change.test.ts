@@ -113,14 +113,15 @@ describe("demo price changes (regression: $139.99 became a 20% discount to $103.
     },
   );
 
-  it("still returns the canned 20% promo for 'Apply 20% discount to Classic Runner'", async () => {
+  it("plans the 20% promo for 'Apply 20% discount to Classic Runner' from the current catalog", async () => {
     const scenario = DEMO_SCENARIOS.find((s) => s.id === "scenario-1")!;
     for (const message of ["Apply 20% discount to Classic Runner", `Apply 20% discount${SELECTED}`]) {
       const { json } = await plan(message);
-      expect(json.changeSet?.id).toBe(scenario.changeSet.id);
+      // Fresh IDs, and the seed's promo is already active at $109.99.
+      expect(json.changeSet?.id).not.toBe(scenario.changeSet.id);
+      expect(json.changeSet?.originalPrompt).toBe(scenario.changeSet.originalPrompt);
       expect(json.changeSet?.operations.map((op) => op.diff[0])).toEqual([
-        { field: "Promo Active", before: "FALSE", after: "TRUE" },
-        { field: "Promo Price", before: "", after: 103.99 },
+        { field: "Promo Price", before: 109.99, after: 103.99 },
       ]);
     }
     expect(generateObject).not.toHaveBeenCalled();
@@ -195,11 +196,17 @@ describe("demo execution and rollback of a parsed Base Price change", () => {
     expect(undone.json.changeSet.status).toBe("completed");
   });
 
-  it("keeps the canned reversal for canned scenarios", async () => {
+  it("reverses a canned scenario's own operations instead of returning the canned reversal", async () => {
     const scenario = DEMO_SCENARIOS.find((s) => s.id === "scenario-1")!;
     const executed = await call<{ changeSet: ChangeSet }>(execute, "/api/orchestrator/execute", { changeSet: scenario.changeSet });
     const reversed = await call<{ changeSet: ChangeSet }>(rollback, "/api/orchestrator/rollback", { changeSet: executed.json.changeSet });
-    expect(reversed.json.changeSet.id).toBe(DEMO_SCENARIOS.find((s) => s.id === "scenario-4")!.changeSet.id);
+    const reversal = reversed.json.changeSet;
+    expect(reversal.id).not.toBe(DEMO_SCENARIOS.find((s) => s.id === "scenario-4")!.changeSet.id);
+    expect(reversal.rollbackOf).toBe(scenario.changeSet.id);
+    expect(reversal.operations.map((op) => [op.action, op.diff[0]])).toEqual([
+      ["update_price", { field: "Promo Price", before: 103.99, after: "" }],
+      ["set_promo_status", { field: "Promo Active", before: "TRUE", after: "FALSE" }],
+    ]);
   });
 });
 
@@ -257,6 +264,13 @@ describe("demo message parsing", () => {
       expect(keywordMatch(`Change price of ${name} to $139.99`)?.id).not.toBe("scenario-1");
       expect(keywordMatch(name)).toBeNull();
     }
+  });
+
+  it("maps every suggestion chip to its own scenario (the denial chip used to match launch scheduling)", () => {
+    expect(DEMO_SUGGESTIONS).toHaveLength(DEMO_SCENARIOS.length);
+    DEMO_SUGGESTIONS.forEach((prompt, i) => {
+      expect(keywordMatch(prompt)?.id).toBe(DEMO_SCENARIOS[i].id);
+    });
   });
 
   it("keeps the suggestion chips on their intended scenarios", () => {

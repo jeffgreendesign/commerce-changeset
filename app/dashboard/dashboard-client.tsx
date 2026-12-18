@@ -13,6 +13,7 @@ import { ChatHistoryPanel } from "@/components/dashboard/chat-history-panel";
 import { QuickActionsPanel } from "@/components/dashboard/quick-actions-panel";
 import { DemoAnnotationProvider } from "@/components/demo/demo-annotation-provider";
 import { DemoAnnotationToggle } from "@/components/demo/demo-annotation-toggle";
+import { DemoResetButton } from "@/components/demo/demo-reset-button";
 import { VoiceProvider } from "@/components/dashboard/voice-provider";
 import { VoiceIndicator } from "@/components/dashboard/voice-indicator";
 import { DEMO_TURN_REVIEW } from "@/lib/turn-review/demo-turn";
@@ -38,17 +39,17 @@ function DashboardContent({ userName }: { userName: string }) {
       {/* Global header — elevated glass with integrated status bar */}
       <header className="glass-elevated sticky top-0 z-30 flex flex-col border-b pt-safe">
         {/* Row 1: Nav */}
-        <div className="flex items-center justify-between px-4 py-2.5 md:px-6 lg:px-8">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between py-2.5 pl-4 pr-2 sm:pr-4 md:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             {/* Spacer on mobile for hamburger offset */}
             <div className="w-12 md:hidden" />
-            <h1 className="text-xs font-semibold tracking-tighter whitespace-nowrap sm:text-lg sm:tracking-tight">
+            <h1 className="min-w-0 truncate text-xs font-semibold tracking-tighter whitespace-nowrap sm:text-lg sm:tracking-tight">
               <Link href="/" className="hover:text-foreground">
                 Commerce Changeset
               </Link>
             </h1>
           </div>
-          <div className="flex items-center gap-1 text-sm sm:gap-2">
+          <div className="flex shrink-0 items-center text-sm sm:gap-2">
             <VoiceIndicator />
             {/* New Chat button — mobile accessible */}
             <Button
@@ -72,9 +73,10 @@ function DashboardContent({ userName }: { userName: string }) {
             </span>
             <ThemeToggle />
             <DemoAnnotationToggle className="hidden sm:inline-flex" />
+            <DemoResetButton />
             <a
               href="/auth/logout"
-              className="inline-flex min-h-[44px] items-center px-2 text-muted-foreground underline-offset-4 hover:underline"
+              className="inline-flex min-h-[44px] items-center px-1.5 text-xs whitespace-nowrap text-muted-foreground underline-offset-4 hover:underline sm:px-2 sm:text-sm"
             >
               Log out
             </a>

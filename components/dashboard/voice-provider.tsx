@@ -96,7 +96,7 @@ export function useVoice(): VoiceContextValue {
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
   const { activeView, setActiveView, isDemo } = useLayout();
-  const { products, select } = useWorkspace();
+  const { products, select, demoCatalog } = useWorkspace();
 
   // Headers for API fetch calls — includes demo signal when in demo/judge mode
   const fetchHeaders = useMemo(() => {
@@ -263,7 +263,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           const res = await fetch("/api/reader", {
             method: "POST",
             headers: fetchHeaders,
-            body: JSON.stringify({ message: args.query }),
+            body: JSON.stringify({ message: args.query, catalog: demoCatalog }),
           });
           if (!res.ok) return { error: "Reader query failed" };
           const data = (await res.json()) as { text?: string };
@@ -282,7 +282,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       // Fallback: no view handler registered — use direct API calls
       return { error: `No active view handler for tool: ${name}` };
     },
-    [fetchHeaders],
+    [fetchHeaders, demoCatalog],
   );
 
   // ── Transcript routing ─────────────────────────────────────────────

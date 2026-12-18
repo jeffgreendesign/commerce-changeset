@@ -10,6 +10,7 @@ import {
   type ChatSession,
 } from "@/lib/chat-history";
 import { cn } from "@/lib/utils";
+import { useLayout } from "@/components/dashboard/layout-shell";
 
 // ── Relative time formatting ─────────────────────────────────────────
 
@@ -41,13 +42,19 @@ export function ChatHistoryPanel({
   onSelectChat,
   onNewChat,
 }: ChatHistoryPanelProps) {
-  const [sessions, setSessions] = useState<ChatSession[]>(() => loadAllSessions());
+  // The demo and the signed-in dashboard each list only their own chats.
+  const { isDemo } = useLayout();
+  const loadVisible = useCallback(
+    () => loadAllSessions().filter((s) => !!s.demo === isDemo),
+    [isDemo],
+  );
+  const [sessions, setSessions] = useState<ChatSession[]>(loadVisible);
   const [refreshKey, setRefreshKey] = useState(activeChatId);
 
   // Re-load sessions when activeChatId changes (indicates new saves or switches)
   if (refreshKey !== activeChatId) {
     setRefreshKey(activeChatId);
-    setSessions(loadAllSessions());
+    setSessions(loadVisible());
   }
 
   const handleDelete = useCallback(
@@ -55,14 +62,14 @@ export function ChatHistoryPanel({
       e.stopPropagation();
       deleteChatSession(id);
       // Reload from storage and verify the session is actually gone
-      const refreshed = loadAllSessions();
+      const refreshed = loadVisible();
       setSessions(refreshed);
       const stillExists = refreshed.some((s) => s.id === id);
       if (!stillExists && id === activeChatId) {
         onNewChat();
       }
     },
-    [activeChatId, onNewChat],
+    [activeChatId, onNewChat, loadVisible],
   );
 
   if (sessions.length === 0) {

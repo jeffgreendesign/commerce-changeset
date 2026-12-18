@@ -30,6 +30,8 @@ interface ChangeSetViewProps {
   isRollingBack?: boolean;
   /** True during any busy phase — disables rollback button on all cards. */
   disabled?: boolean;
+  /** When set, rollback is shown disabled with this hint. */
+  rollbackBlockedReason?: string;
 }
 
 export function ChangeSetView({
@@ -37,6 +39,7 @@ export function ChangeSetView({
   onRollback,
   isRollingBack,
   disabled,
+  rollbackBlockedReason,
 }: ChangeSetViewProps) {
   const execution = changeSet.execution;
 
@@ -52,7 +55,7 @@ export function ChangeSetView({
         </Badge>
       </div>
 
-      <div className="flex gap-4 text-xs text-muted-foreground">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span>
           ID: <code className="font-mono">{changeSet.id.slice(0, 8)}</code>
         </span>
@@ -91,6 +94,7 @@ export function ChangeSetView({
         onRollback={onRollback}
         isRollingBack={isRollingBack}
         disabled={disabled}
+        blockedReason={rollbackBlockedReason}
       />
 
       {/* Execution receipt */}

@@ -47,6 +47,15 @@ import {
   debouncedSave,
   type SerializableMessage,
 } from "@/lib/chat-history";
+import {
+  latestRollbackTarget,
+  rollbackEligibility,
+  ROLLBACK_BLOCK_HINT,
+} from "@/lib/timeline-history";
+import { isRollbackRequest } from "@/lib/demo/rollback-intent";
+
+const NOTHING_TO_ROLL_BACK =
+  "There is nothing to roll back yet. Execute a change first, then ask me to roll it back.";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -209,7 +218,13 @@ interface ChatProps {
 }
 
 export function Chat({ chatId }: ChatProps) {
-  const { applyExecutedChangeset, reportChatActivity } = useWorkspace();
+  const {
+    applyExecutedChangeset,
+    reportChatActivity,
+    changesetHistory,
+    demoCatalog,
+    rollbackChangeset,
+  } = useWorkspace();
   const { isDemo } = useLayout();
   const demoAnnotations = useDemoAnnotations();
   // Load persisted session once so all initializers can use it
@@ -328,11 +343,12 @@ export function Chat({ chatId }: ChatProps) {
         phase,
       },
       createdAtRef.current,
+      isDemo,
     );
     sessionTitleRef.current = session.title;
     createdAtRef.current = session.createdAt;
     debouncedSave(session);
-  }, [messages, chatId, draftChangeSet, draftReasoning, phase]);
+  }, [messages, chatId, draftChangeSet, draftReasoning, phase, isDemo]);
 
   const scrollToBottom = useCallback(() => {
     requestAnimationFrame(() => {
@@ -368,7 +384,7 @@ export function Chat({ chatId }: ChatProps) {
           const res = await fetch("/api/orchestrator", {
             method: "POST",
             headers: fetchHeaders,
-            body: JSON.stringify({ message: args.request }),
+            body: JSON.stringify({ message: args.request, catalog: demoCatalog }),
           });
           if (!res.ok) throw new Error("Orchestrator request failed");
           const data: OrchestratorResponse = await res.json();
@@ -479,7 +495,7 @@ export function Chat({ chatId }: ChatProps) {
           return { error: `Unknown tool: ${name}` };
       }
     },
-    [applyExecutedChangeset, fetchHeaders],
+    [applyExecutedChangeset, fetchHeaders, demoCatalog],
   );
 
   // Register chat tool handler + transcript callbacks with VoiceProvider.
@@ -618,16 +634,13 @@ export function Chat({ chatId }: ChatProps) {
 
   const isBusy = phase === "loading" || phase === "executing" || phase === "rolling_back";
 
-  const handleRollback = async (messageIndex: number) => {
+  const handleRollback = async (sourceChangeSet: ChangeSet) => {
     if (isBusy) return;
-
-    const sourceMessage = messages[messageIndex];
-    const sourceChangeSet = sourceMessage?.changeSet;
-    if (!sourceChangeSet) return;
 
     // Capture stable identifiers in the closure — do not rely on state
     // indices which can shift if messages update concurrently.
     const sourceId = sourceChangeSet.id;
+    let draftId: string | null = null;
 
     setPhase("rolling_back");
     setActiveRollbackId(sourceId);
@@ -637,62 +650,34 @@ export function Chat({ chatId }: ChatProps) {
     scrollToBottom();
 
     try {
-      // Step 1: Build reversal changeset
-      const buildRes = await fetch("/api/orchestrator/rollback", {
-        method: "POST",
-        headers: fetchHeaders,
-        body: JSON.stringify({ changeSet: sourceChangeSet }),
-      });
-
-      if (!buildRes.ok) {
-        const body = await buildRes.json().catch(() => ({ error: buildRes.statusText }));
-        throw new Error(
-          body.error?.message ?? body.message ?? `Rollback build failed (${buildRes.status})`
-        );
-      }
-
-      const { changeSet: rollbackDraft } = (await buildRes.json()) as {
-        changeSet: ChangeSet;
-      };
-
-      // Step 2: Show the reversal draft, tagged so we can find it later
-      const draftId = rollbackDraft.id;
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: `Reversal changeset generated for ${sourceChangeSet.id.slice(0, 8)}. Executing rollback\u2026`,
-          changeSet: rollbackDraft,
-          rollbackDraftId: draftId,
+      // Builds the reversal, executes it through the standard pipeline and
+      // records both in the timeline (marking the original rolled back).
+      const outcome = await rollbackChangeset(sourceChangeSet, {
+        onReversalBuilt: (rollbackDraft) => {
+          // Show the reversal draft, tagged so we can find it later
+          draftId = rollbackDraft.id;
+          setMessages((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content: `Reversal changeset generated for ${sourceId.slice(0, 8)}. Executing rollback\u2026`,
+              changeSet: rollbackDraft,
+              rollbackDraftId: rollbackDraft.id,
+            },
+          ]);
+          toast.info("Rollback initiated. Executing reversal\u2026");
+          scrollToBottom();
         },
-      ]);
-      toast.info("Rollback initiated \u2014 executing reversal\u2026");
-      scrollToBottom();
-
-      // Step 3: Execute the reversal through the standard pipeline
-      const execRes = await fetch("/api/orchestrator/execute", {
-        method: "POST",
-        headers: fetchHeaders,
-        body: JSON.stringify({ changeSet: rollbackDraft }),
       });
-
-      if (!execRes.ok) {
-        const body = await execRes.json().catch(() => ({ error: execRes.statusText }));
-        throw new Error(
-          body.error?.message ?? body.message ?? `Rollback execution failed (${execRes.status})`
-        );
-      }
-
-      const execData: ExecuteChangeSetResult = await execRes.json();
 
       // Handle CIBA denial during rollback
-      if (execData.error?.code === "access_denied" || execData.changeSet.status === "denied") {
+      if (outcome.status === "denied") {
         setMessages((prev) => [
           ...prev,
           {
             role: "assistant",
             content: "Approval was denied. No changes were made.",
-            changeSet: execData.changeSet,
+            changeSet: outcome.executed,
           },
         ]);
         setActiveRollbackId(null);
@@ -702,49 +687,36 @@ export function Chat({ chatId }: ChatProps) {
         return;
       }
 
-      if (execData.error) {
-        throw new Error(execData.error.message);
-      }
-
       setCibaApproved(true);
-      applyExecutedChangeset(execData.changeSet);
+      const executed = outcome.executed;
 
-      // Step 4: Update messages — conditionally mark original, replace draft
+      // Update messages — conditionally mark original, replace draft
       setMessages((prev) => {
         const updated = [...prev];
 
         // Only mark the original as rolled_back if the rollback fully succeeded
-        if (execData.changeSet.status === "completed") {
-          const sourceIdx = updated.findIndex(
-            (m) => m.changeSet?.id === sourceId
-          );
-          if (sourceIdx !== -1 && updated[sourceIdx].changeSet) {
-            updated[sourceIdx] = {
-              ...updated[sourceIdx],
-              changeSet: {
-                ...updated[sourceIdx].changeSet!,
-                status: "rolled_back" as const,
-              },
-            };
+        if (executed.status === "completed") {
+          for (let idx = 0; idx < updated.length; idx++) {
+            const cs = updated[idx].changeSet;
+            if (cs?.id === sourceId && cs.status !== "draft") {
+              updated[idx] = { ...updated[idx], changeSet: { ...cs, status: "rolled_back" as const } };
+            }
           }
         }
 
+        const doneMessage: Message = {
+          role: "assistant",
+          content: `Rollback ${executed.status === "completed" ? "completed successfully" : "finished with status: " + executed.status}.`,
+          changeSet: executed,
+        };
         // Find the draft message by its tagged ID, not array position
         const draftIdx = updated.findIndex(
-          (m) => m.rollbackDraftId === draftId
+          (m) => draftId !== null && m.rollbackDraftId === draftId
         );
         if (draftIdx !== -1) {
-          updated[draftIdx] = {
-            role: "assistant",
-            content: `Rollback ${execData.changeSet.status === "completed" ? "completed successfully" : "finished with status: " + execData.changeSet.status}.`,
-            changeSet: execData.changeSet,
-          };
+          updated[draftIdx] = doneMessage;
         } else {
-          updated.push({
-            role: "assistant",
-            content: `Rollback ${execData.changeSet.status === "completed" ? "completed successfully" : "finished with status: " + execData.changeSet.status}.`,
-            changeSet: execData.changeSet,
-          });
+          updated.push(doneMessage);
         }
 
         return updated;
@@ -752,10 +724,10 @@ export function Chat({ chatId }: ChatProps) {
 
       setPhase("complete");
       setActiveRollbackId(null);
-      if (execData.changeSet.status === "completed") {
+      if (executed.status === "completed") {
         toast.success("Rollback completed successfully");
       } else {
-        toast.warning(`Rollback finished with status: ${execData.changeSet.status}`);
+        toast.warning(`Rollback finished with status: ${executed.status}`);
       }
       scrollToBottom();
     } catch (err) {
@@ -766,6 +738,34 @@ export function Chat({ chatId }: ChatProps) {
       toast.error(`Rollback failed: ${errMsg}`);
       scrollToBottom();
     }
+  };
+
+  // Demo: "Roll back the last changeset" undoes the latest applied change
+  // (changes roll back newest first), or says there is nothing to undo.
+  const rollbackLatest = () => {
+    const target = latestRollbackTarget(changesetHistory);
+    if (!target) {
+      setMessages((prev) => [...prev, { role: "assistant", content: NOTHING_TO_ROLL_BACK }]);
+      setPhase("complete");
+      scrollToBottom();
+      return;
+    }
+    setMessages((prev) => [
+      ...prev,
+      { role: "assistant", content: `Rolling back your latest change: "${target.originalPrompt}".` },
+    ]);
+    void handleRollback(target);
+  };
+  const rollbackLatestRef = useRef(rollbackLatest);
+  useEffect(() => {
+    rollbackLatestRef.current = rollbackLatest;
+  });
+
+  /** Demo only: why a message's rollback button is disabled, if it is. */
+  const rollbackBlockedReason = (cs: ChangeSet): string | undefined => {
+    if (!isDemo || (cs.status !== "completed" && cs.status !== "partial_failure")) return undefined;
+    const eligibility = rollbackEligibility(changesetHistory, cs.id);
+    return eligibility.ok ? undefined : ROLLBACK_BLOCK_HINT[eligibility.reason];
   };
 
   const handleReset = () => {
@@ -807,6 +807,11 @@ export function Chat({ chatId }: ChatProps) {
       setMessages((prev) => [...prev, userMessage]);
       scrollToBottom();
 
+      if (isDemo && !voiceActive && isRollbackRequest(prompt)) {
+        rollbackLatestRef.current();
+        return;
+      }
+
       try {
         // When voice is active, send typed text to Gemini for tool-call routing
         if (voiceActive) {
@@ -819,7 +824,7 @@ export function Chat({ chatId }: ChatProps) {
         const res = await fetch("/api/orchestrator", {
           method: "POST",
           headers: fetchHeaders,
-          body: JSON.stringify({ message: prompt }),
+          body: JSON.stringify({ message: prompt, catalog: demoCatalog }),
         });
 
         if (!res.ok) {
@@ -873,7 +878,7 @@ export function Chat({ chatId }: ChatProps) {
         scrollToBottom();
       }
     },
-    [isBusy, scrollToBottom, voiceActive, voice, fetchHeaders],
+    [isBusy, scrollToBottom, voiceActive, voice, fetchHeaders, isDemo, demoCatalog],
   );
 
   // Keep submitMessage in a ref so the pending-prompt effect does not re-run
@@ -1048,9 +1053,10 @@ export function Chat({ chatId }: ChatProps) {
               <div className="ml-0 max-w-full">
                 <ChangeSetView
                   changeSet={msg.changeSet}
-                  onRollback={() => handleRollback(i)}
+                  onRollback={() => handleRollback(msg.changeSet!)}
                   isRollingBack={phase === "rolling_back" && activeRollbackId === msg.changeSet.id}
                   disabled={isBusy}
+                  rollbackBlockedReason={rollbackBlockedReason(msg.changeSet)}
                 />
               </div>
             )}

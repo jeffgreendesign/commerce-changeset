@@ -32,6 +32,8 @@ export interface ChatSession {
   draftChangeSet?: ChangeSet;
   draftReasoning?: string;
   phase?: string;
+  /** Created in the public demo. Demo reset deletes these and only these. */
+  demo?: boolean;
 }
 
 // ── Constants ────────────────────────────────────────────────────────
@@ -105,6 +107,24 @@ export function saveChatSession(session: ChatSession): boolean {
   }
 }
 
+/**
+ * Delete every demo session. Live sessions are kept. Called from the demo,
+ * where this tab only edits demo chats, so every pending autosave in the tab
+ * is cancelled too (including a new chat that has not been saved yet).
+ */
+export function deleteDemoSessions(): boolean {
+  if (typeof window === "undefined") return false;
+  for (const id of [...saveTimers.keys()]) cancelPendingSave(id);
+  try {
+    const sessions = loadAllSessions();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.filter((s) => !s.demo)));
+    return true;
+  } catch (err) {
+    console.error("[chat-history] deleteDemoSessions failed:", err);
+    return false;
+  }
+}
+
 export function deleteChatSession(id: string): boolean {
   if (typeof window === "undefined") return false;
   // Cancel any pending autosave so it can't re-create the deleted session
@@ -127,6 +147,7 @@ export function buildChatSession(
   existingTitle?: string,
   draft?: { changeSet?: ChangeSet; reasoning?: string; phase?: string },
   existingCreatedAt?: number,
+  demo?: boolean,
 ): ChatSession {
   const firstUserMsg = messages.find((m) => m.role === "user");
   const title =
@@ -144,6 +165,7 @@ export function buildChatSession(
     draftChangeSet: draft?.changeSet,
     draftReasoning: draft?.reasoning,
     phase: draft?.phase,
+    ...(demo ? { demo: true } : {}),
   };
 }
 

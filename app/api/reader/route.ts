@@ -17,19 +17,28 @@ import { runReaderAgent } from "@/lib/agents/reader";
 import { evaluatePolicy } from "@/lib/policy/engine";
 import { RiskTier } from "@/lib/policy/types";
 import { isDemoSession } from "@/lib/demo/config.server";
-import { buildMockReaderText } from "@/lib/demo/mock-data";
+import { buildMockReaderText, mockProductRecords } from "@/lib/demo/mock-data";
+import { DemoCatalogSchema, resolveDemoCatalog } from "@/lib/demo/catalog";
 
 const RequestBody = z.object({
   message: z.string().min(1).max(2000),
 });
 
+// Demo callers may send their in-session catalog (see lib/demo/catalog).
+const DemoRequestBody = z.object({ catalog: DemoCatalogSchema.optional() });
+
 export async function POST(request: Request) {
   // ── Demo mode: return mock product data ───────────────────────────
   if (await isDemoSession()) {
+    const parsed = DemoRequestBody.safeParse((await request.json().catch(() => null)) ?? {});
+    if (!parsed.success) {
+      return apiError(BAD_REQUEST, "Invalid request", 400);
+    }
+    const catalog = resolveDemoCatalog(parsed.data.catalog);
     return NextResponse.json({
-      text: buildMockReaderText(),
+      text: buildMockReaderText(catalog),
       toolCalls: [{ toolName: "get_products", args: {} }],
-      toolResults: [{ toolName: "get_products", result: { products: [] } }],
+      toolResults: [{ toolName: "get_products", result: { products: mockProductRecords(catalog) } }],
     });
   }
 

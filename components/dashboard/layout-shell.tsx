@@ -30,6 +30,8 @@ interface LayoutContextValue {
   activeChatId: string;
   /** Start a new chat session. */
   startNewChat: () => void;
+  /** Replace the active chat with a fresh, empty one without changing view. */
+  resetChat: () => void;
   /** Load and switch to an existing chat session. */
   loadChat: (id: string) => void;
   /** Which view is currently active. */
@@ -125,6 +127,10 @@ export function LayoutShell({ children, userName, isDemo = false, initialView = 
     pushView("chat", id);
   }, [pushView, setActiveView]);
 
+  const resetChat = useCallback(() => {
+    setActiveChatId(generateChatId());
+  }, []);
+
   const loadChat = useCallback((id: string) => {
     setActiveChatId(id);
     setActiveView("chat");
@@ -172,6 +178,7 @@ export function LayoutShell({ children, userName, isDemo = false, initialView = 
     () => ({
       activeChatId,
       startNewChat,
+      resetChat,
       loadChat,
       activeView,
       setActiveView: navigateToView,
@@ -180,7 +187,7 @@ export function LayoutShell({ children, userName, isDemo = false, initialView = 
       setPendingAction,
       isDemo,
     }),
-    [activeChatId, startNewChat, loadChat, activeView, navigateToView, setPendingPrompt, consumePendingPrompt, setPendingAction, isDemo],
+    [activeChatId, startNewChat, resetChat, loadChat, activeView, navigateToView, setPendingPrompt, consumePendingPrompt, setPendingAction, isDemo],
   );
 
   return (
