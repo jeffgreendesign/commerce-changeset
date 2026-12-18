@@ -135,8 +135,9 @@ export async function POST(request: Request) {
   if (!session) {
     const cs = changeSet;
 
-    // Find matching scenario by changeset ID or prompt
-    const scenario = DEMO_SCENARIOS.find(
+    // Find matching scenario by changeset ID or prompt. A reversal is never
+    // a canned scenario, whatever its prompt says.
+    const scenario = cs.rollbackOf ? undefined : DEMO_SCENARIOS.find(
       (s) =>
         s.changeSet.id === cs.id ||
         s.changeSet.originalPrompt === cs.originalPrompt
@@ -160,27 +161,43 @@ export async function POST(request: Request) {
     // Simulate CIBA approval + execution delay
     await new Promise((resolve) => setTimeout(resolve, 2500));
 
-    // Different server instances generate different fixture UUIDs. When
-    // matching by prompt, return results for the draft the user reviewed.
-    const fixture = scenario?.executionResult && structuredClone(scenario.executionResult);
-    if (fixture && scenario) {
-      const operations = scenario.changeSet.operations;
-      if (operations.length !== cs.operations.length || operations.some((op, i) =>
-        op.action !== cs.operations[i].action || op.target !== cs.operations[i].target
-      )) {
-        return apiError(BAD_REQUEST, "Operations differ from the demo scenario", 400);
-      }
-      const ids = new Map(operations.map((op, i) => [op.id, cs.operations[i].id]));
+    // A canned fixture is only used when it describes exactly this draft.
+    // Demo drafts are planned against the visitor's session catalog, so the
+    // same prompt can produce different diffs than the fixture checked. Those
+    // drafts get the simulated execution below, derived from the draft itself.
+    // Different server instances generate different fixture UUIDs, so results
+    // are remapped to the IDs of the draft the user reviewed.
+    const template = scenario?.changeSet.operations;
+    const fixture = scenario?.executionResult && template &&
+      template.length === cs.operations.length &&
+      template.every((op, i) =>
+        op.action === cs.operations[i].action &&
+        op.target === cs.operations[i].target &&
+        JSON.stringify(op.diff) === JSON.stringify(cs.operations[i].diff))
+      ? structuredClone(scenario.executionResult)
+      : undefined;
+    if (fixture && template) {
+      const ids = new Map(template.map((op, i) => [op.id, cs.operations[i].id]));
       fixture.receipt.changeSetId = cs.id;
       for (const result of [...fixture.results, ...fixture.receipt.verification.results]) {
         result.operationId = ids.get(result.operationId) ?? result.operationId;
       }
     }
 
-    // Drafts built at request time (e.g. a parsed price change) have no
-    // fixture. Simulate a clean write and report what would be checked and
-    // how to reverse it, so the receipt and rollback reflect this draft.
+    // Other drafts (parsed price changes, session-planned scenarios and
+    // reversals) have no fixture. Simulate a clean write and report what
+    // would be checked and how to reverse it, so the receipt and rollback
+    // reflect this draft.
     const writers = cs.operations.filter((op) => op.agent === "writer");
+    const delegation = (agent: "writer" | "reader", operationsPerformed: string[], duration: number) => ({
+      agent,
+      actingOnBehalfOf: "auth0|demo-user-001",
+      toolsGranted: agent === "writer" ? [...new Set(writers.map((op) => op.action))] : ["get_products"],
+      contextReceived: agent === "writer" ? "approved change set operations only" : "post-execution verification",
+      tokenExchangeId: `tv_exch_${crypto.randomUUID().slice(0, 8)}`,
+      operationsPerformed,
+      duration,
+    });
     const checks = writers.flatMap((op) => op.diff.map((d) => ({
       operationId: op.id,
       field: d.field,
@@ -200,7 +217,9 @@ export async function POST(request: Request) {
         executedBy: "demo@stride-athletics.com",
         executedAt: new Date().toISOString(),
         oboChain: { user: "auth0|demo-user-001", delegatedTo: ["writer", "reader"] },
-        agentDelegations: [],
+        agentDelegations: writers.length > 0
+          ? [delegation("writer", writers.map((op) => op.action), 400 * writers.length), delegation("reader", ["get_products"], 600)]
+          : [],
         verification: { checksRun: checks.length, checksPassed: checks.length, results: checks },
         rollbackInstructions: writers.length > 0
           ? `To revert change set ${cs.id}: ${writers.map((op) =>

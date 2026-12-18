@@ -2,7 +2,7 @@
  * Orchestrator Agent API route — natural-language change set assembly.
  *
  * POST /api/orchestrator
- * Body: { message: string }
+ * Body: { message: string, catalog?: DemoCatalogItem[] (demo only) }
  * Returns: { changeSet: ChangeSet, reasoning: string }
  */
 
@@ -19,19 +19,29 @@ import { matchScenario } from "@/lib/demo/classifier";
 import { DEMO_SUGGESTIONS } from "@/lib/demo/scenarios";
 import { buildMockReaderText } from "@/lib/demo/mock-data";
 import { buildDemoPriceChange, splitDemoMessage } from "@/lib/demo/price-intent";
+import { DemoCatalogSchema, resolveDemoCatalog } from "@/lib/demo/catalog";
+import { isRollbackRequest, ROLLBACK_GUIDANCE } from "@/lib/demo/rollback-intent";
+import { planDemoScenario } from "@/lib/demo/session-scenarios";
 
 const RequestBody = z.object({
   message: z.string().min(1).max(2000),
 });
 
+// Demo clients also send their current in-session catalog so drafts diff
+// from it. Production parses RequestBody and never reads this field.
+const DemoRequestBody = RequestBody.extend({
+  catalog: DemoCatalogSchema.optional(),
+});
+
 export async function POST(request: Request) {
   // ── Demo mode: price parser, then classifier → pre-built changeset ─
   if (await isDemoSession()) {
-    const body: unknown = await request.json();
-    const parsed = RequestBody.safeParse(body);
+    const body: unknown = await request.json().catch(() => null);
+    const parsed = DemoRequestBody.safeParse(body);
     if (!parsed.success) {
       return apiError(BAD_REQUEST, "Invalid request", 400);
     }
+    const catalog = resolveDemoCatalog(parsed.data.catalog);
 
     // The workspace appends "Selected products: ..." to the message. Match
     // only what the user typed, or a selected product's name would pick the
@@ -41,7 +51,7 @@ export async function POST(request: Request) {
 
     // Explicit "set the price to $X" requests get a real changeset instead
     // of the closest canned scenario (a 20% promo discount).
-    const priceChange = await buildDemoPriceChange(parsed.data.message);
+    const priceChange = await buildDemoPriceChange(parsed.data.message, catalog);
     if (priceChange) {
       await delay;
       if (priceChange.kind === "clarify") {
@@ -54,6 +64,13 @@ export async function POST(request: Request) {
       });
     }
 
+    // The client handles "roll back the last change" itself, since only it
+    // knows what was applied last. Anything that still gets here is told how.
+    if (isRollbackRequest(userText)) {
+      await delay;
+      return NextResponse.json({ changeSet: null, reasoning: ROLLBACK_GUIDANCE });
+    }
+
     // Keep the demo analysis step visible without adding its duration to a slow match.
     const [scenario] = await Promise.all([matchScenario(userText), delay]);
     if (!scenario) {
@@ -64,10 +81,14 @@ export async function POST(request: Request) {
       });
     }
 
+    const plan = await planDemoScenario(scenario, catalog);
+    if (plan.kind === "info") {
+      return NextResponse.json({ changeSet: null, reasoning: plan.reasoning, readerText: plan.readerText });
+    }
     return NextResponse.json({
-      changeSet: scenario.changeSet,
-      reasoning: scenario.reasoning,
-      readerText: scenario.readerText || buildMockReaderText(),
+      changeSet: plan.changeSet,
+      reasoning: plan.reasoning,
+      readerText: plan.readerText || buildMockReaderText(catalog),
     });
   }
 

@@ -9,13 +9,17 @@
  * - A plain price change updates the Base Price (update_base_price).
  * - Only an explicit promo/sale/discount price updates the Promo Price
  *   (update_price), plus set_promo_status when the promo is not active.
+ *
+ * Diffs are computed against the caller's catalog: the visitor's current
+ * session state (see ./catalog), or the seed when none was sent.
  */
 
 import { buildChangeSet, type ParsedOperation } from "@/lib/changeset/builder";
 import type { ChangeSet } from "@/lib/changeset/types";
 import { formatPrice, parsePrice } from "@/lib/price";
 
-import { MOCK_PRODUCTS } from "./mock-data";
+import { catalogRecords, describeProduct } from "./catalog";
+import { MOCK_PRODUCTS, type MockProduct } from "./mock-data";
 
 const DEMO_USER = "auth0|demo-user-001";
 
@@ -86,14 +90,12 @@ export function parsePriceIntent(userText: string): PriceIntent | null {
 
 // ── Target resolution ───────────────────────────────────────────────
 
-type MockProduct = (typeof MOCK_PRODUCTS)[number];
-
 /** SKUs named in the text, by SKU or by full product name. */
-function namedSkus(userText: string): string[] {
+function namedSkus(userText: string, catalog: readonly MockProduct[]): string[] {
   const lower = userText.toLowerCase();
   const skus = new Set<string>();
   for (const m of userText.matchAll(/\bSTR-\d{3}\b/gi)) skus.add(m[0].toUpperCase());
-  for (const p of MOCK_PRODUCTS) {
+  for (const p of catalog) {
     if (lower.includes(p.Name.toLowerCase())) skus.add(p.SKU);
   }
   return [...skus];
@@ -103,11 +105,14 @@ function namedSkus(userText: string): string[] {
  * The product a price request applies to: one named in the text, else the
  * single selected product. Anything ambiguous or unknown returns null.
  */
-export function resolveTarget(message: DemoMessage): MockProduct | null {
-  const named = namedSkus(message.userText);
+export function resolveTarget(
+  message: DemoMessage,
+  catalog: readonly MockProduct[] = MOCK_PRODUCTS,
+): MockProduct | null {
+  const named = namedSkus(message.userText, catalog);
   const candidates = named.length > 0 ? named : message.selectedSkus;
   if (candidates.length !== 1) return null;
-  return MOCK_PRODUCTS.find((p) => p.SKU === candidates[0]) ?? null;
+  return catalog.find((p) => p.SKU === candidates[0]) ?? null;
 }
 
 // ── Changeset assembly ──────────────────────────────────────────────
@@ -118,24 +123,6 @@ export type DemoPriceResult =
 
 function percent(from: number, to: number): number {
   return Math.round((Math.abs(to - from) / from) * 10000) / 100;
-}
-
-function productLine(p: MockProduct): string {
-  const promo = parsePrice(p["Promo Price"]);
-  const promoText = promo === null ? "no promo price" : `Promo Price ${formatPrice(promo)}`;
-  return `${p.Name} (${p.SKU}): Base Price ${formatPrice(p["Base Price"])}, ${promoText}, Promo Active ${p["Promo Active"]}, Inventory ${p.Inventory}.`;
-}
-
-function productRecords(): Record<string, string>[] {
-  return MOCK_PRODUCTS.map((p) => ({
-    SKU: p.SKU,
-    Name: p.Name,
-    Category: p.Category,
-    "Base Price": String(p["Base Price"]),
-    "Promo Price": p["Promo Price"],
-    "Promo Active": p["Promo Active"],
-    Inventory: p.Inventory,
-  }));
 }
 
 function planOperations(product: MockProduct, intent: PriceIntent): { operations: ParsedOperation[]; reasoning: string } {
@@ -205,12 +192,15 @@ function planOperations(product: MockProduct, intent: PriceIntent): { operations
  * Build a demo changeset for an explicit price-change request, or return
  * null when the message is not one (the caller then uses the classifier).
  */
-export async function buildDemoPriceChange(message: string): Promise<DemoPriceResult | null> {
+export async function buildDemoPriceChange(
+  message: string,
+  catalog: readonly MockProduct[] = MOCK_PRODUCTS,
+): Promise<DemoPriceResult | null> {
   const parsed = splitDemoMessage(message);
   const intent = parsePriceIntent(parsed.userText);
   if (!intent) return null;
 
-  const product = resolveTarget(parsed);
+  const product = resolveTarget(parsed, catalog);
   if (!product) {
     return {
       kind: "clarify",
@@ -234,7 +224,7 @@ export async function buildDemoPriceChange(message: string): Promise<DemoPriceRe
     requestedBy: DEMO_USER,
     originalPrompt: parsed.userText,
     operations,
-    productData: productRecords(),
+    productData: catalogRecords(catalog),
   });
-  return { kind: "changeset", changeSet, reasoning, readerText: productLine(product) };
+  return { kind: "changeset", changeSet, reasoning, readerText: describeProduct(product) };
 }

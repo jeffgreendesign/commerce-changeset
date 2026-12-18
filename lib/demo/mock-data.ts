@@ -4,7 +4,7 @@
  * Mirrors the Stride Athletics Google Sheets structure used in production.
  */
 
-interface MockProduct {
+export interface MockProduct {
   SKU: string;
   Name: string;
   Category: string;
@@ -150,14 +150,28 @@ export const MOCK_PRODUCTS: MockProduct[] = [
 
 // ── Mock reader response (formatted product table) ──────────────────
 
-export function buildMockReaderText(): string {
+export function buildMockReaderText(products: readonly MockProduct[] = MOCK_PRODUCTS): string {
   const header =
     "| SKU | Name | Category | Base Price | Promo Price | Promo Active | Inventory | Image URL |";
   const sep =
     "|-----|------|----------|-----------|-------------|--------------|-----------|-----------|";
-  const rows = MOCK_PRODUCTS.map(
+  const rows = products.map(
     (p) =>
       `| ${p.SKU} | ${p.Name} | ${p.Category} | $${p["Base Price"].toFixed(2)} | ${p["Promo Price"] || "—"} | ${p["Promo Active"]} | ${p.Inventory} | ${p["Image URL"]} |`
   );
   return [header, sep, ...rows].join("\n");
+}
+
+/** Product rows as the Reader's get_products tool returns them (all strings). */
+export function mockProductRecords(products: readonly MockProduct[] = MOCK_PRODUCTS): Record<string, string>[] {
+  return products.map((p) => ({
+    SKU: p.SKU,
+    Name: p.Name,
+    Category: p.Category,
+    "Base Price": String(p["Base Price"]),
+    "Promo Price": p["Promo Price"],
+    "Promo Active": p["Promo Active"],
+    Inventory: p.Inventory,
+    "Image URL": p["Image URL"],
+  }));
 }

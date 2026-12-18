@@ -3,31 +3,17 @@
 import { useMemo, type ReactNode } from "react";
 import { useWorkspace } from "@/components/workspace/workspace-provider";
 import { useLayout } from "@/components/dashboard/layout-shell";
+import { sessionStats, type SessionStats } from "@/lib/timeline-history";
 
 // ── Derive stats from workspace timeline history ────────────────────
 
-interface SessionStats {
-  changesets: number;
-  operations: number;
-  failures: number;
-}
-
 function useSessionStats(): SessionStats {
   const { changesetHistory, sessionStart } = useWorkspace();
-  return useMemo(() => {
-    let operations = 0;
-    let failures = 0;
-    let changesets = 0;
-    for (const entry of changesetHistory) {
-      if (entry.completedAt < sessionStart) continue;
-      changesets += 1;
-      operations += entry.changeset.operations.length;
-      if (entry.changeset.status === "partial_failure") {
-        failures += 1;
-      }
-    }
-    return { changesets, operations, failures };
-  }, [changesetHistory, sessionStart]);
+  const { isDemo } = useLayout();
+  // The demo timeline is the demo session (it persists across reloads and
+  // Reset demo clears it), so count all of it. Signed in, count from mount.
+  const since = isDemo ? null : sessionStart;
+  return useMemo(() => sessionStats(changesetHistory, since), [changesetHistory, since]);
 }
 
 // ── Status bar content (embeddable, no wrapper) ─────────────────────

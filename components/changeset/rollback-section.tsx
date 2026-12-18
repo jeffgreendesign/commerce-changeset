@@ -1,5 +1,6 @@
 "use client";
 
+import { RotateCcwIcon } from "lucide-react";
 import {
   Collapsible,
   CollapsibleContent,
@@ -18,6 +19,8 @@ interface RollbackSectionProps {
   isRollingBack?: boolean;
   /** True during any busy phase — disables button on all cards. */
   disabled?: boolean;
+  /** When set, the rollback button is disabled and this hint explains why. */
+  blockedReason?: string;
 }
 
 export function RollbackSection({
@@ -27,6 +30,7 @@ export function RollbackSection({
   onRollback,
   isRollingBack,
   disabled,
+  blockedReason,
 }: RollbackSectionProps) {
   const writerOps = operations.filter((op) => op.agent === "writer");
   if (writerOps.length === 0) return null;
@@ -38,21 +42,47 @@ export function RollbackSection({
 
   return (
     <Card size="sm">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>Rollback</CardTitle>
+          {canRollback && (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={onRollback}
+              disabled={isRollingBack || disabled || !!blockedReason}
+            >
+              {isRollingBack ? (
+                <>
+                  <span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  Rolling back&hellip;
+                </>
+              ) : (
+                <>
+                  <RotateCcwIcon className="mr-1.5 size-3.5" />
+                  Roll back
+                </>
+              )}
+            </Button>
+          )}
+          {changeSetStatus === "rolled_back" && (
+            <span className="text-xs text-muted-foreground">This change was rolled back.</span>
+          )}
+        </div>
+        {canRollback && blockedReason && !isRollingBack && (
+          <p className="text-xs text-muted-foreground">{blockedReason}</p>
+        )}
+      </CardHeader>
       <Collapsible>
-        <CardHeader>
-          <CollapsibleTrigger className="flex w-full items-center justify-between text-left">
-            <CardTitle>Rollback Instructions</CardTitle>
-            <span className="text-xs text-muted-foreground">
-              Click to expand
-            </span>
+        <CardContent className="space-y-2">
+          <CollapsibleTrigger className="text-xs text-muted-foreground underline-offset-4 hover:underline">
+            Show rollback instructions
           </CollapsibleTrigger>
-        </CardHeader>
-        <CollapsibleContent>
-          <CardContent className="space-y-2">
+          <CollapsibleContent className="space-y-2">
             {writerOps.map((op) => (
               <div
                 key={op.id}
-                className="rounded-md bg-muted/50 p-2 text-xs font-mono"
+                className="break-all rounded-md bg-muted/50 p-2 text-xs font-mono"
               >
                 <span className="font-medium">{op.rollback.action}</span>
                 <span className="text-muted-foreground">
@@ -60,28 +90,8 @@ export function RollbackSection({
                 </span>
               </div>
             ))}
-
-            {canRollback && (
-              <div className="pt-2">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={onRollback}
-                  disabled={isRollingBack || disabled}
-                >
-                  {isRollingBack ? (
-                    <>
-                      <span className="mr-2 inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                      Rolling back&hellip;
-                    </>
-                  ) : (
-                    "Execute Rollback"
-                  )}
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </CollapsibleContent>
+          </CollapsibleContent>
+        </CardContent>
       </Collapsible>
     </Card>
   );
