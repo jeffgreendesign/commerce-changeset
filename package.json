@@ -20,7 +20,7 @@
     "@auth0/nextjs-auth0": "^4.35.0",
     "@base-ui/react": "^1.9.0",
     "@google/genai": "^3.11.1",
-    "ai": "^6.0.348",
+    "ai": "^7.1.14",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
